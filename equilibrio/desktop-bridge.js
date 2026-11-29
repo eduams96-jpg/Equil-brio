@@ -369,7 +369,7 @@
       return result === true || result?.ok === true;
     } catch (error) {
       console.error('Não foi possível sincronizar integralmente os Espaços Financeiros:', error);
-      return false;
+      throw error;
     }
   }
 

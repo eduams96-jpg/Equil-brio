@@ -82,14 +82,19 @@
     el.title = label;
   }
 
-  function readPersistedSpace(entry) {
+  function readStoredLedger(entry) {
     if (!entry) throw Error("Espaço inexistente.");
     const direct = window.DesktopPersistence?.readSpace?.(entry.id) || window.financasDesktop?.dataReadSpaceSync?.(entry.id) || window.financasDesktop?.readSqliteSpaceSync?.(entry.id);
-    if (direct?.data) return F.normalize(direct.data);
-    if (entry.key === key) return F.normalize(structuredClone(data));
+    if (direct?.error) throw Error(direct.error);
+    if (direct?.data) return direct.data;
+    if (window.DesktopPersistence) throw Error("O espaço já não está disponível em SQLite. Reabre a aplicação para atualizar a lista.");
+    if (entry.key === key) return structuredClone(data);
     const raw = localStorage.getItem(entry.key);
     if (!raw) throw Error("Não existem dados guardados para este espaço.");
-    return F.normalize(JSON.parse(raw));
+    return JSON.parse(raw);
+  }
+  function readPersistedSpace(entry) {
+    return F.normalize(readStoredLedger(entry));
   }
   function syncDesktopSpaceCatalog(expected) {
     if (!window.DesktopPersistence?.persistFullStateSync) return true;
@@ -105,10 +110,12 @@
     assertSpaceWritable();
     // Prepare all ledgers from the authoritative source before touching cache.
     // A failed cache write or SQLite transaction must not leave a ghost space.
-    const expected = Object.fromEntries(registry.map(entry => [entry.key, JSON.stringify(readPersistedSpace(entry))]));
+    const stored = new Map(registry.map(entry => [entry.key, readStoredLedger(entry)]));
+    // Compare the persisted representation before normalization upgrades legacy fields.
+    const expected = Object.fromEntries(Array.from(stored, ([k, ledger]) => [k, JSON.stringify(ledger)]));
     expected.equilibrioSpaces = JSON.stringify(registry);
     const ledgers = new Map(nextRegistry.map(entry => {
-      const source = supplied[entry.key] ?? readPersistedSpace(registry.find(s => s.key === entry.key));
+      const source = supplied[entry.key] ?? stored.get(entry.key);
       return [entry.key, F.normalize({ ...structuredClone(source), spaceName: entry.name })];
     }));
     const keys = new Set(['equilibrioSpaces', ...registry.map(s => s.key), ...nextRegistry.map(s => s.key)]);
@@ -145,12 +152,7 @@
     if (!window.financasDesktop?.isDesktop) $("#pauseFileBackup")?.click();
     key = target.key;
     data = next;
-    // Reconfirm critical arrays from the normalized SQLite tables.
-    const refreshed = window.DesktopPersistence?.refreshCriticalDomains?.(target.id);
-    if (refreshed?.ok === false) {
-      storageProblem = true;
-      throw Error('Não foi possível confirmar o espaço em SQLite. Reabre a aplicação antes de continuar.');
-    }
+    if (window.DesktopPersistence) data.spaceName = target.name;
     storageProblem = false;
     undoState = null;
     CompleteUI.updatedFromDisk();
