@@ -24,6 +24,14 @@ const {createServer}=require('../serve.cjs');
     assert.ok(state.scrollWidth<=state.width+2,`${width}x${height}@${scale} ${view}: overflow ${state.scrollWidth}`);
     for(const b of state.nav)assert.ok(b.left>=-1&&b.right<=state.width+1&&b.top>=-1&&b.bottom<=state.height,`${view}: botão fora do ecrã ${JSON.stringify(b)}`);
     if(view==='dashboard') {
+     if(state.width>1000&&state.width<=1280){
+      const rows=await page.locator('#dashboard :is(.summary-chart-grid,.summary-bottom-grid)').evaluateAll(grids=>grids.map(grid=>{
+       const [first,second,last]=Array.from(grid.children,card=>card.getBoundingClientRect());
+       const bounds=grid.getBoundingClientRect();
+       return {aligned:Math.abs(first.top-second.top)<2,full:Math.abs(second.right-bounds.right)<2,wraps:last.top>second.top};
+      }));
+      assert.deepEqual(rows,[{aligned:true,full:true,wraps:true},{aligned:true,full:true,wraps:true}]);
+     }
      await page.screenshot({path:path.join(output,'current.png')});
      const geometry=await page.evaluate(()=>({
       labels:[...document.querySelectorAll('#summaryBalanceChart .summary-bar-axis-label,#chart .summary-bar-axis-label')].map(n=>{const b=n.getBBox();return {x:b.x,right:b.x+b.width};}),
