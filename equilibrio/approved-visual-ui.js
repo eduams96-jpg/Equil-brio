@@ -8,19 +8,44 @@
   tools.prepend(document.getElementById('topSearchSlot'));
   const menu = document.createElement('button'); menu.type = 'button'; menu.id = 'topNavigationToggle';
   menu.className = 'secondary'; menu.textContent = '☰'; menu.setAttribute('aria-label', 'Abrir navegação');
-  nav.id = 'topPrimaryNavigation'; menu.setAttribute('aria-controls', nav.id); menu.setAttribute('aria-expanded', 'false');
+  nav.id = 'topPrimaryNavigation';
+  context.id = 'topContextControls';
+  menu.setAttribute('aria-controls', `${nav.id} topSearchSlot ${context.id}`);
+  menu.setAttribute('aria-expanded', 'false');
   topbar.querySelector('.top-brand').after(menu);
-  menu.onclick = () => { const open = topbar.classList.toggle('navigation-open'); menu.setAttribute('aria-expanded', String(open)); menu.setAttribute('aria-label', open ? 'Fechar navegação' : 'Abrir navegação'); };
-  nav.addEventListener('click', () => { topbar.classList.remove('navigation-open'); menu.setAttribute('aria-expanded','false'); menu.setAttribute('aria-label','Abrir navegação'); });
-  topbar.addEventListener('keydown', event => { if (event.key === 'Escape' && topbar.classList.contains('navigation-open')) { topbar.classList.remove('navigation-open'); menu.setAttribute('aria-expanded','false'); menu.setAttribute('aria-label','Abrir navegação'); menu.focus(); } });
-  const planner = document.getElementById('planner'), summary = document.createElement('div');
-  summary.className = 'approved-planning-metrics'; summary.id = 'agendaSummary';
-  planner.querySelector('.planner-agenda-head').after(summary);
-  const forecast = planner.querySelector('.planner-forecast-card'); summary.append(forecast);
-  planner.querySelector('.planner-agenda-head').append(document.getElementById('addTransaction3'));
+  const setNavigationOpen = open => {
+    topbar.classList.toggle('navigation-open', open);
+    menu.setAttribute('aria-expanded', String(open));
+    menu.setAttribute('aria-label', open ? 'Fechar navegação' : 'Abrir navegação');
+  };
+  menu.onclick = () => setNavigationOpen(!topbar.classList.contains('navigation-open'));
+  topbar.addEventListener('click', event => {
+    const destination = event.target.closest('.top-primary-nav button, .top-brand, #topNoticesBtn, .top-settings-button, [data-action="global-result"]');
+    if (!destination || destination.matches('button[aria-controls][aria-expanded]')) return;
+    if (!topbar.classList.contains('navigation-open')) return;
+    const returnFocus = nav.contains(document.activeElement) || tools.contains(document.activeElement);
+    setNavigationOpen(false);
+    if (returnFocus) menu.focus({ preventScroll: true });
+  });
+  topbar.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !topbar.classList.contains('navigation-open')) return;
+    setNavigationOpen(false);
+    menu.focus({ preventScroll: true });
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!topbar.contains(event.target) && topbar.classList.contains('navigation-open')) setNavigationOpen(false);
+  });
+  matchMedia('(max-width: 700px)').addEventListener('change', () => setNavigationOpen(false));
+  const planner = document.getElementById('planner');
   const head=planner.querySelector('.planner-agenda-head'),actions=document.createElement('div');actions.className='agenda-primary-actions';head.append(actions);
   actions.append(document.getElementById('addTransaction3'));
-  const recurring=planner.querySelector('.planner-recurring-actions');if(recurring){actions.append(...recurring.children);recurring.remove();}
+  const recurring=planner.querySelector('.planner-recurring-actions');
+  if(recurring){
+    const menu=document.createElement('details');menu.className='agenda-create-menu';
+    menu.innerHTML='<summary><span data-page-icon="recurring"></span>Recorrências</summary><div></div>';
+    menu.lastElementChild.append(...recurring.children);actions.append(menu);recurring.remove();
+    menu.addEventListener('click',event=>{if(event.target.closest('button'))menu.open=false;});
+  }
   planner.querySelector('.planner-insights-card')?.remove();
   const tabs = document.querySelector('.area-tabs'), original = document.createComment('Separadores das outras áreas');
   tabs.before(original);

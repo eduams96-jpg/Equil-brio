@@ -1,8 +1,8 @@
 {
   "name": "financas-pessoais-desktop",
-  "version": "1.0.46",
+  "version": "1.0.70",
   "private": true,
-  "description": "Equilíbrio v1.0.46 — Planos e Decisões redesenhados, Agenda com saltar mês e acabamentos",
+  "description": "Equilíbrio v1.0.70 (estável)",
   "main": "desktop/main.cjs",
   "scripts": {
     "test": "node --test tests/*.cjs",
@@ -73,6 +73,8 @@
       "desktop/main.cjs",
       "desktop/ipc-guard.cjs",
       "desktop/attachment.cjs",
+      "desktop/continente-price.cjs",
+      "desktop/google-calendar.cjs",
       "desktop/preload.cjs",
       "desktop/version.cjs",
       "desktop/migrations.cjs",
@@ -80,6 +82,7 @@
       "desktop/storage-sqlite.cjs",
       "desktop/data-service.cjs",
       "desktop/manual-updater.cjs",
+      "desktop/installer-update.cjs",
       "desktop/update-recovery.cjs",
       "desktop/update-helper.cjs",
       "desktop/snapshot-backup.cjs",

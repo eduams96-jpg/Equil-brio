@@ -15,8 +15,9 @@
     if (!force && typeof view === 'string' && view !== 'settings') { dirty = true; return; }
     dirty = false;
     const names=new Map();for(const name of ['DIGI','Spotify',...(data.accounts||[]).map(a=>a.name),...(data.subscriptions||[]).map(s=>s.name),...(data.beneficiaries||[]).map(b=>typeof b==='string'?b:b.name),...(data.savedBeneficiaries||[]),...(data.providerIcons||[]).map(r=>r.name),...(data.transactions||[]).map(t=>t.beneficiary),...(data.casa?.stores||[]).map(s=>s.name),...(data.casa?.purchases||[]).map(p=>p.store)])if(name)names.set(I.key(name),name);
-    const rows=[...names.values()].sort((a,b)=>a.localeCompare(b,'pt'));
-    panel.innerHTML='<div class="u-head"><h2>Ícones das contas e fornecedores</h2><button type="button" class="primary" data-provider-add>+ Associar ícone</button></div><div class="u-table-scroll"><table class="u-table provider-settings-list"><thead><tr><th>Conta / fornecedor</th><th>Ícone</th><th>Origem</th><th>Ações</th></tr></thead><tbody>'+rows.map(name=>{const custom=(data.providerIcons||[]).find(r=>I.key(r.name)===I.key(name)),resolved=I.resolve(name,data.providerIcons||[]);return '<tr><td>'+esc(name)+'</td><td>'+(data.accounts.some(a=>I.key(a.name)===I.key(name))?I.accountHtml(name):I.html(name))+'</td><td>'+esc(custom?custom.initialOnly||!custom.image?'Personalizado · iniciais':'Personalizado · imagem local':resolved.kind==='initial'?'Iniciais':'Incluído na aplicação')+'</td><td><button type="button" class="secondary" data-provider-edit="'+esc(custom?.id||'')+'" data-provider-name="'+esc(name)+'">Editar</button></td></tr>';}).join('')+'</tbody></table></div>';
+    const beneficiaries=new Set((window.LifeUI?.beneficiaryNames()||[]).map(I.key));
+    const rows=[...names.values()].filter(name=>!beneficiaries.has(I.key(name))).sort((a,b)=>a.localeCompare(b,'pt'));
+    panel.innerHTML='<div class="u-head"><h3>Contas, serviços e outros nomes</h3><button type="button" class="secondary" data-provider-add>+ Associar ícone</button></div><div class="u-table-scroll"><table class="u-table provider-settings-list"><thead><tr><th>Nome</th><th>Ícone</th><th>Origem</th><th>Ações</th></tr></thead><tbody>'+rows.map(name=>{const custom=(data.providerIcons||[]).find(r=>I.key(r.name)===I.key(name)),resolved=I.resolve(name,data.providerIcons||[]);return '<tr><td>'+esc(name)+'</td><td>'+I.html(name)+'</td><td>'+esc(custom?custom.initialOnly||!custom.image?'Personalizado · iniciais':'Personalizado · imagem local':resolved.kind==='initial'?'Iniciais':'Incluído na aplicação')+'</td><td><button type="button" class="secondary" data-provider-edit="'+esc(custom?.id||'')+'" data-provider-name="'+esc(name)+'">Editar ícone</button></td></tr>';}).join('')+'</tbody></table></div>';
   }
   async function readImage(file) {
     if (!file || !['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) throw Error('Escolhe uma imagem PNG, JPEG ou WebP até 2 MB.');
@@ -61,6 +62,13 @@
   panel.addEventListener('click', event => {
     const target = event.target.closest('[data-provider-add],[data-provider-edit]');
     if (target) editor(target.dataset.providerEdit || '',target.dataset.providerName||'');
+  });
+  document.addEventListener('click', event => {
+    const target = event.target.closest('[data-name-icon]');
+    if (!target) return;
+    const name = target.dataset.nameIcon;
+    const existing = (data.providerIcons || []).find(row => I.key(row.name) === I.key(name));
+    editor(existing?.id || '', name);
   });
   const renderBefore = PremiumUI.render;
   PremiumUI.render = () => { renderBefore(); draw(); };

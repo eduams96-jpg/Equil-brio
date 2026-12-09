@@ -13,6 +13,39 @@
       document.head.append(s);
     }));
   }
+  async function pdfLibrary() {
+    const lib = await import("./vendor-receipts/pdfjs-dist/build/pdf.mjs");
+    lib.GlobalWorkerOptions.workerSrc = new URL("vendor-receipts/pdfjs-dist/build/pdf.worker.mjs", location.href).href;
+    return lib;
+  }
+  async function previewPdf(source, canvas, signal) {
+    const prefix = "data:application/pdf;base64,";
+    if (!source.startsWith(prefix) || source.length - prefix.length > Math.ceil(8 * 1024 * 1024 / 3) * 4)
+      throw Error("PDF indisponível para pré-visualização.");
+    const lib = await pdfLibrary();
+    signal.throwIfAborted();
+    const bytes = Uint8Array.from(atob(source.slice(prefix.length)), char => char.charCodeAt(0));
+    const task = lib.getDocument({data: bytes, isEvalSupported: false, maxImageSize: 16000000});
+    let rendering, disposal;
+    const dispose = () => disposal ||= task.destroy().catch(() => {});
+    const abort = () => { rendering?.cancel(); void dispose(); };
+    signal.addEventListener("abort", abort, {once: true});
+    try {
+      const pdf = await task.promise;
+      const page = await pdf.getPage(1);
+      signal.throwIfAborted();
+      const original = page.getViewport({scale: 1});
+      const viewport = page.getViewport({scale: Math.min(1150 / original.width, 1450 / original.height)});
+      canvas.width = Math.max(1, Math.ceil(viewport.width));
+      canvas.height = Math.max(1, Math.ceil(viewport.height));
+      rendering = page.render({canvasContext: canvas.getContext("2d"), viewport, background: "#fff"});
+      await rendering.promise;
+      return pdf.numPages;
+    } finally {
+      signal.removeEventListener("abort", abort);
+      await dispose();
+    }
+  }
   async function read(file, progress = () => {}, signal, options = {}) {
     const started=performance.now(), pages=[], readingWarnings=[];
     if (!file || file.size > 10 * 1024 * 1024)
@@ -70,12 +103,8 @@
       let text = "",
         attachment;
       if (isPDF) {
-        const lib = await import("./vendor-receipts/pdfjs-dist/build/pdf.mjs");
+        const lib = await pdfLibrary();
         check();
-        lib.GlobalWorkerOptions.workerSrc = new URL(
-          "vendor-receipts/pdfjs-dist/build/pdf.worker.mjs",
-          location.href,
-        ).href;
         task = lib.getDocument({
           data: new Uint8Array(await file.arrayBuffer()),
           isEvalSupported: false,
@@ -186,5 +215,5 @@
       await task?.destroy();
     }
   }
-  root.ReceiptReader = { read };
+  root.ReceiptReader = { read, previewPdf };
 })(globalThis);

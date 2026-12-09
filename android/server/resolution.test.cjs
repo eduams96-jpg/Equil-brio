@@ -1,12 +1,15 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const P=require('../shared/protocol.cjs'),{Client}=require('../shared/client.cjs'),{SqliteStore}=require('./sqlite-store.cjs'),{createService}=require('./service.cjs');
-const root=path.resolve(__dirname,'../profiles/resolution-tests',P.id());
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'equilibrio-mobile-resolution-'));
+test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 const payload=(changes={})=>({id:P.id(),type:'expense',amountCents:1000,description:'Movimento de revisão',accountId:'bank',category:'Outros',date:'2026-10-19',...changes});
 async function setup(t){
- const folder=path.join(root,P.id());fs.mkdirSync(folder,{recursive:true});const service=createService(path.join(folder,'server.db')),url=await service.listen(),stores=[];
+ const folder=path.join(root,P.id());fs.mkdirSync(folder,{recursive:true});const service=createService(path.join(folder,'server.db')),stores=[];
+ t.after(async()=>{for(const store of stores)try{store.close();}catch{}await service.close();});
+ const url=await service.listen();
  async function device(name){const token=service.provision(name);const request=async(method,p,data)=>{const r=await fetch(url+p,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});const value=await r.json();if(r.status>=400&&value.status!=='epoch-mismatch')throw Error('HTTP '+r.status);return value;};const bootstrap=await request('GET','/api/v1/spaces/casa/bootstrap');const store=new SqliteStore(path.join(folder,name+'.db'),P.local(bootstrap,name));stores.push(store);return {store,request,client:new Client(store,request),file:path.join(folder,name+'.db')};}
- const a=await device('a'),b=await device('b');t.after(async()=>{for(const store of stores)try{store.close();}catch{}await service.close();});return {service,a,b,folder};
+ const a=await device('a'),b=await device('b');return {service,a,b,folder};
 }
 async function conflict(t){const x=await setup(t),p=payload();await x.a.client.enqueue('movement.add',p);await x.a.client.sync();await x.b.client.sync();const op=await x.a.client.enqueue('movement.update',{...p,amountCents:3000});await x.b.client.enqueue('movement.update',{...p,amountCents:2000});await x.b.client.sync();await x.a.client.sync();return {...x,p,op};}
 test('Criar, editar e eliminar offline conserva envelopes e aplica por ordem sem ressuscitar',async t=>{

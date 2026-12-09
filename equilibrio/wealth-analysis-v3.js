@@ -53,25 +53,92 @@
     page.append(more);
   }
 
-  function wealthHistoryChart(wealth) {
-    const current = wealth.net;
-    const history = wealth.history;
-    if (!history.length)
-      return '<div class="wealth-v3-chart-empty">Ainda não há valores guardados. Usa «Guardar valor de hoje» para começares a acompanhar a tendência.</div>';
-    const points = history.length === 1
-      ? [{ ...history[0], x: 70 }, { ...history[0], x: 580 }]
-      : history.map((point, index) => ({ ...point, x: 70 + (index / (history.length - 1)) * 510 }));
+  const wealthRanges = new Map();
+  function wealthHistoryChart(history) {
+    if (!history.length) return '<div class="wealth-v3-chart-empty">Ainda não há valores guardados neste intervalo.</div>';
+    const time = date => Date.parse(date);
+    const first = time(history[0].date), lastDate = time(history.at(-1).date);
+    const points = history.map(point => ({ ...point, x:first===lastDate ? 325 : 70 + (time(point.date)-first)/(lastDate-first)*510 }));
     const values = points.map((point) => Number(point.net));
-    const minimum = Math.min(...values, current);
-    const maximum = Math.max(...values, current);
+    const minimum = Math.min(...values);
+    const maximum = Math.max(...values);
     const padding = Math.max(1, (maximum - minimum) * .2);
     const bottom = minimum - padding;
     const range = maximum - minimum + 2 * padding;
     const path = points.map((point, index) => `${index ? "L" : "M"}${point.x.toFixed(1)},${(170 - ((Number(point.net) - bottom) / range) * 145).toFixed(1)}`).join(" ");
     const last = points.at(-1);
-    const y = 170 - ((Number(last.net) - bottom) / range) * 145;
+    const positionY = point => 170 - ((Number(point.net) - bottom) / range) * 145;
     const grid = [0,.5,1].map(fraction => { const y = 170 - fraction * 145; return `<path class="wealth-v3-chart-base" d="M70 ${y}H580"/><text x="62" y="${y+4}" text-anchor="end" class="sensitive-value">${safe(Math.round(bottom + range * fraction).toLocaleString('pt-PT'))} €</text>`; }).join('');
-    return `<svg class="wealth-v3-chart" viewBox="0 0 600 200" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Evolução de ${money(history[0].net)} em ${dateLabel(history[0].date)} para ${money(last.net)} em ${dateLabel(last.date)}">${grid}<path class="wealth-v3-chart-area" d="${path} L580,170 L70,170 Z"/><path class="wealth-v3-chart-line" d="${path}"/><circle cx="${last.x.toFixed(1)}" cy="${y.toFixed(1)}" r="4"/></svg><div class="wealth-v3-chart-labels"><span>${dateLabel(history[0].date)}</span><span>${dateLabel(last.date)}</span></div>`;
+    const zero = bottom < 0 && bottom + range > 0 ? `<path class="wealth-history-zero" d="M70 ${positionY({net:0})}H580"/>` : "";
+    const area=points.length>1?`<path class="wealth-v3-chart-area" d="${path} L580,170 L70,170 Z"/>`:'';
+    const dots=points.map(point=>`<circle class="wealth-history-point" cx="${point.x.toFixed(1)}" cy="${positionY(point).toFixed(1)}" r="${point===last?4:2.5}"><title>${dateLabel(point.date)} · ${money(point.net)}</title></circle>`).join('');
+    const dates=points.length>1
+      ? `<text x="70" y="188">${dateLabel(points[0].date)}</text><text x="580" y="188" text-anchor="end">${dateLabel(last.date)}</text>`
+      : `<text x="325" y="188" text-anchor="middle">${dateLabel(last.date)}</text>`;
+    return `<svg class="wealth-v3-chart" viewBox="0 0 600 200" role="img" aria-label="Valores guardados entre ${dateLabel(history[0].date)} e ${dateLabel(last.date)}">${grid}${area}${zero}<path class="wealth-v3-chart-line" d="${path}"/>${dots}${dates}</svg>`;
+  }
+
+  function setupWealthHistory(host,today){
+    const history=[...new Map((data.wealthHistory||[]).filter(row=>F.validDate(row.date)&&row.date<=today&&Number.isFinite(Number(row.net))).map(row=>[row.date,row])).values()].sort((a,b)=>a.date.localeCompare(b.date));
+    const presets=[['3m','3 meses'],['6m','6 meses'],['1y','1 ano'],['all','Tudo']];
+    const controls=host.querySelector('.wealth-history-controls');
+    const output=host.querySelector('#wealthHistoryOutput');
+    if(!history.length){
+      controls.hidden=true;
+      output.innerHTML='<p class="wealth-v3-chart-empty">Usa «Guardar valor de hoje» para começares a acompanhar o património.</p>';
+      return;
+    }
+    const range=wealthRanges.get(key)||{preset:'all',from:'',to:''};
+    wealthRanges.set(key,range);
+    controls.innerHTML=`<div class="wealth-history-presets" role="group" aria-label="Período da evolução">${presets.map(([id,label])=>`<button type="button" class="secondary" data-wealth-range="${id}">${label}</button>`).join('')}</div>
+      <details class="wealth-history-custom"${range.preset?'':' open'}><summary>${window.InterfaceUI?.icon('calendar')||''}Escolher datas</summary><div class="wealth-history-dates"><label>De<input type="date" name="wealthFrom" max="${today}"></label><label>Até<input type="date" name="wealthTo" max="${today}"></label></div></details>`;
+    const fromInput=controls.querySelector('[name=wealthFrom]'),toInput=controls.querySelector('[name=wealthTo]');
+    function showSavedValues(rows){
+      const saved=output.querySelector('.wealth-history-table');
+      if(!saved)return;
+      const values=saved.querySelector('.wealth-saved-list'),more=saved.querySelector('[data-wealth-more]');
+      const dated=rows.map((point,index)=>({point,previous:rows[index-1]})).reverse();
+      const types=[['cash','Liquidez'],['investments','Investimentos'],['assets','Bens'],['debts','Dívida']];
+      const valid=value=>value!==undefined&&value!==null&&value!==''&&Number.isFinite(Number(value));
+      let shown=0;
+      const append=()=>{
+        const page=dated.slice(shown,shown+20);
+        values.insertAdjacentHTML('beforeend',page.map(({point,previous})=>{
+          const change=previous?F.money(point.net-previous.net):null;
+          const date=new Date(point.date+'T12:00:00');
+          const day=date.toLocaleDateString('pt-PT',{day:'2-digit',month:'short'});
+          const breakdown=types.filter(([key])=>valid(point[key]));
+          const body=breakdown.length?`<dl>${breakdown.map(([key,label])=>`<div><dt>${label}</dt><dd class="amount">${money(point[key])}</dd></div>`).join('')}</dl>`:'<p class="muted">Este registo guarda apenas o valor líquido.</p>';
+          return `<details class="wealth-saved-record"><summary><time datetime="${point.date}"><b>${day}</b><small>${date.getFullYear()}</small></time><span>Património líquido<strong class="amount">${money(point.net)}</strong></span>${change!==null?`<span>Face ao registo anterior<strong class="amount ${change<0?'negative':change>0?'positive':''}">${change>0?'+':''}${money(change)}</strong></span>`:'<span></span>'}</summary>${body}</details>`;
+        }).join(''));
+        shown+=page.length;more.hidden=shown>=dated.length;
+      };
+      more.onclick=append;
+      append();
+    }
+    const draw=()=>{
+      const months={ '3m':3, '6m':6, '1y':12 }[range.preset];
+      const from=months?dashboardMonthOffset(today.slice(0,7),1-months)+'-01':range.from||history[0].date;
+      const to=range.to||today;
+      const rows=history.filter(point=>point.date>=from&&point.date<=to);
+      fromInput.value=from;
+      toInput.value=to;
+      for(const button of controls.querySelectorAll('[data-wealth-range]'))button.setAttribute('aria-pressed',String(button.dataset.wealthRange===range.preset));
+      if(from>to){output.innerHTML='<p class="wealth-v3-chart-empty">A data inicial tem de ser anterior ou igual à final.</p>';return;}
+      const first=rows[0],last=rows.at(-1);
+      const variation=rows.length>1?F.money(last.net-first.net):null;
+      const assetsChange=rows.slice(1).map((current,i)=>({current,amount:Number(current.assets)-Number(rows[i].assets)}))
+        .filter(change=>Number.isFinite(change.amount)&&change.amount!==0)
+        .sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))[0];
+      const assetsNote=assetsChange?`<p class="wealth-history-note">Maior alteração no valor dos bens em ${dateLabel(assetsChange.current.date)} <b class="amount">${assetsChange.amount>0?'+':''}${money(assetsChange.amount)}</b></p>`:'';
+      const keepOpen=output.querySelector('.wealth-history-table')?.open;
+      output.innerHTML=(first?`<div class="wealth-history-points"><span>Início <b class="amount">${money(first.net)}</b><small>${dateLabel(first.date)}</small></span>${rows.length>1?`<span>Último valor <b class="amount">${money(last.net)}</b><small>${dateLabel(last.date)}</small></span><span class="wealth-history-variation">Variação no intervalo <b class="amount ${variation<0?'negative':variation>0?'positive':''}">${variation>0?'+':''}${money(variation)}</b><small>${rows.length} registos</small></span>`:''}</div>`:'')+
+       wealthHistoryChart(rows)+assetsNote+(rows.length?`<details class="wealth-history-table" ${keepOpen?'open':''}><summary><span>Valores guardados</span><small>${rows.length} ${rows.length===1?'registo':'registos'}</small></summary><div class="wealth-saved-list"></div><button type="button" class="secondary" data-wealth-more hidden>Mostrar mais registos</button></details>`:'');
+      showSavedValues(rows);
+    };
+    for(const button of controls.querySelectorAll('[data-wealth-range]'))button.onclick=()=>{Object.assign(range,{preset:button.dataset.wealthRange,from:'',to:''});controls.querySelector('details').open=false;draw();};
+    for(const input of [fromInput,toInput])input.onchange=()=>{Object.assign(range,{preset:'',from:fromInput.value,to:toInput.value});draw();};
+    draw();
   }
 
   function renderWealth() {
@@ -105,7 +172,7 @@
       <div class="wl-grid">
         <article class="wl-card wl-evolution">
           <header class="wl-card-head"><div><h3>Evolução</h3><p>${delta === null ? "Guarda o valor de hoje para começares a acompanhar a tendência." : `<span class="amount ${delta >= 0 ? "positive" : "negative"}">${delta >= 0 ? "+" : "−"}${money(Math.abs(delta))}</span> face ao último valor guardado (${plural(historyCount, "registo", "registos")})`}</p></div><button type="button" class="secondary" data-action="snapshot">${I("history")}Guardar valor de hoje</button></header>
-          ${wealthHistoryChart(wealth)}
+          <div class="wealth-history-controls"></div><div id="wealthHistoryOutput" aria-live="polite"></div>
         </article>
         <article class="wl-card wl-composition wealth-v3-composition">
           <header class="wl-card-head"><div><h3>Composição</h3><p>Ativos de ${money(positive)}</p></div></header>
@@ -118,6 +185,7 @@
       </div>
       <p class="wl-footnote">Transferências entre contas não alteram o património. Os bens usam a última avaliação registada; a evolução usa apenas os valores guardados.</p>`;
     if (contribution) host.querySelector(".wl-composition")?.append(contribution);
+    setupWealthHistory(host,today);
   }
 
   function categoryOverview() {

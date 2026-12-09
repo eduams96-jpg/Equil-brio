@@ -8,7 +8,6 @@
  const eurUnit=n=>Number.isFinite(n)&&Math.abs(n)>0&&Math.abs(n)<0.01?eurUnitFmt.format(n):eur(n);
  const pctFmt=new Intl.NumberFormat('pt-PT',{minimumFractionDigits:1,maximumFractionDigits:1});
  const field=(label,name,value='',type='text',attrs='')=>`<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" type="${type}" ${attrs}></label>`;
- let stockSearch='',stockMode='active';const stockLocations=new Map();
  let analyticsMonth=Finance.today().slice(0,7);
  function compareForm(limit=2){
   try{
@@ -163,22 +162,16 @@
    }else{listKnownBestCents+=lineCents;}
   }
   const priceComparisons=[];const storeWins=new Map();
-  const unitFactor=unit=>({g:[1000,'kg'],ml:[1000,'L'],cl:[100,'L']}[unit]||[1,unit]);
+  const storeNames=new Map(c0.stores.filter(store=>!store.archived).map(store=>[store.id,store.name]));
   for(const prod of c0.catalog.filter(p=>!p.archived)){
-   const [factor,unitLabel]=unitFactor(prod.unit);
-   const offers=Object.entries(prod.offers||{}).map(([storeId,of])=>{
-    const shop=c0.stores.find(s=>s.id===storeId);
-    if(!shop||shop.archived||!(of?.price>0)||!(of?.packageQty>0))return null;
-    const perUnit=(of.price/of.packageQty)*factor;
-    return {storeId,storeName:shop.name,price:of.price,packageQty:of.packageQty,perUnit,unitLabel,date:of.date||''};
-   }).filter(Boolean).sort((a,b)=>a.perUnit-b.perUnit);
-   if(!offers.length)continue;
-   if(offers.length>=2){
-    const best=offers[0],worst=offers.at(-1),diff=worst.perUnit-best.perUnit;
-    const diffPct=best.perUnit>0?diff/best.perUnit*100:0;
-    priceComparisons.push({id:prod.id,name:prod.name,category:prod.category||'Outros',unitLabel,offers,best,worst,diff,diffPct});
-    if(diffPct>0.5)storeWins.set(best.storeName,(storeWins.get(best.storeName)||0)+1);
-   }
+   const listings=Object.entries(prod.offers||{}).filter(([storeId])=>storeNames.has(storeId)).map(([storeId,offer])=>({...offer,storeId}));
+   const {offers,best}=C.compareOffers(listings,prod.unit);
+   if(!best||offers.length<2)continue;
+   const worst=offers.at(-1),diff=worst.comparison.per-best.comparison.per;
+   const diffPct=diff/best.comparison.per*100;
+   const bestName=storeNames.get(best.storeId),worstName=storeNames.get(worst.storeId);
+   priceComparisons.push({id:prod.id,name:prod.name,unitLabel:best.comparison.label,best:best.comparison.per,worst:worst.comparison.per,bestName,worstName,diff,diffPct});
+   if(diffPct>0.5)storeWins.set(bestName,(storeWins.get(bestName)||0)+1);
   }
   priceComparisons.sort((a,b)=>b.diffPct-a.diffPct);
   const byValue=m=>[...m.entries()].map(([name,cents])=>({name,total:cents/100})).sort((a,b)=>b.total-a.total);
@@ -190,21 +183,34 @@
   };
  }
  function analytics(){const host=$('#casaAnalytics'),x=D.insights(data,analyticsMonth),c0=state(),sData=houseSpendAnalytics(c0,x,analyticsMonth);
-  const I=n=>window.InterfaceUI?.icon?InterfaceUI.icon(n):'',palette=['#2f9e83','#e07a5f','#5b7fd6','#f2b134','#9b6bd3','#3fb4c8','#d4688f','#7a9e3f','#c98a4a','#a7c957'];
+  const I=n=>window.InterfaceUI?.icon?InterfaceUI.icon(n):'';
   const budgetPct=x.budget?Math.min(100,Math.max(0,sData.currentMonth.total/x.budget*100)):0;
   const remainingBudget=Finance.money((x.budget||0)-sData.currentMonth.total);
   const tile=(tone,icon,label,value,note,extra='')=>`<article class="ch-tile is-${tone}"><span class="ch-tile-icon">${I(icon)}</span><div><span>${label}</span><strong>${value}</strong><small>${note}</small>${extra}</div></article>`;
   const monthMax=Math.max(1,...sData.monthly.map(m=>m.total)),shortMonth=m=>new Date(m+'-01T12:00:00').toLocaleDateString('pt-PT',{month:'short'}).replace('.','');
-  const bars=(rows,empty)=>{const total=rows.reduce((n,r)=>n+r.total,0)||1,max=Math.max(1,...rows.map(r=>r.total));return rows.length?`<div class="ca-stack">${rows.map((r,i)=>`<i style="flex:${r.total};background:${palette[i%palette.length]}" title="${esc(r.name)}"></i>`).join('')}</div><div class="ca-bars">${rows.map((r,i)=>`<div class="ca-bar" style="--c:${palette[i%palette.length]}"><span><i></i>${esc(r.name)}</span><b>${eur(r.total)}</b><em><u style="width:${(r.total/max*100).toFixed(1)}%"></u></em><small>${Math.round(r.total/total*100)}%</small></div>`).join('')}</div>`:`<div class="ca-empty">${I('chart')}<p>${empty}</p></div>`;};
-  const usage=c0.catalog.map(p=>{const sum=type=>[...c0.stockEvents.filter(e=>e.type===type&&e.date.startsWith(analyticsMonth)&&c0.stock.find(l=>l.id===e.lotId)?.catalogId===p.id).map(e=>-e.delta),...c0.legacyActivity.filter(e=>e.type===type&&e.catalogId===p.id&&e.date.startsWith(analyticsMonth)).map(e=>e.qty)].reduce((n,q)=>n+Math.round(q*1000),0)/1000;return {p,consume:sum('consume'),waste:sum('waste')};}).filter(r=>r.consume||r.waste);
+  const bars=(rows,empty)=>{
+   if(!rows.length)return `<div class="ca-empty">${I('chart')}<p>${empty}</p></div>`;
+   const max=Math.max(1,...rows.map(r=>Math.abs(r.total)));
+   const renderRows=items=>items.map(r=>`<div class="ca-ranked-row${r.total<0?' is-refund':''}"><span>${esc(r.name)}</span><b>${eur(r.total)}</b><i aria-hidden="true"><u style="width:${(Math.abs(r.total)/max*100).toFixed(1)}%"></u></i></div>`).join('');
+   return `<div class="ca-ranked-list">${renderRows(rows.slice(0,6))}</div>${rows.length>6?`<details class="ca-ranked-more"><summary>Ver mais ${rows.length-6}</summary>${renderRows(rows.slice(6))}</details>`:''}`;
+  };
+  const productByLot=new Map(c0.stock.map(lot=>[lot.id,lot.catalogId])),byProduct=new Map();
+  const addUsage=(id,type,amount,date)=>{
+   if(!id||!date.startsWith(analyticsMonth)||!['consume','waste'].includes(type))return;
+   const row=byProduct.get(id)||{consume:0,waste:0};row[type]+=Math.round(amount*1000);byProduct.set(id,row);
+  };
+  c0.stockEvents.forEach(e=>addUsage(productByLot.get(e.lotId),e.type,-e.delta,e.date));
+  c0.legacyActivity.forEach(e=>addUsage(e.catalogId,e.type,e.qty,e.date));
+  const usage=c0.catalog.flatMap(p=>{const row=byProduct.get(p.id);return row&&(row.consume||row.waste)?[{p,consume:row.consume/1000,waste:row.waste/1000}]:[];}).sort((a,b)=>a.p.name.localeCompare(b.p.name,'pt-PT'));
   const pendingItems=c0.shopping.filter(r=>!r.done).length;
-  host.innerHTML=`<div class="section-head cp-head"><div><h2>Análises da casa</h2><p>Gastos reais em Movimentos, previsão da lista e comparação de preços por supermercado.</p></div><div class="casa-analytics-actions">${field('Mês','casaMonth',analyticsMonth,'month','id="casaMonth"')}<button type="button" id="casaBudget" class="secondary">${I('chart')}Orçamento mensal</button></div></div>
-   <div class="casa-summary-grid cp-tiles">${tile('blue','expense','Gastos no mês (Movimentos)',eur(sData.currentMonth.total),`${sData.currentMonth.count} ${sData.currentMonth.count===1?'registo':'registos'} · ${(sData.difference>0?'+':'')+eur(sData.difference)} vs mês anterior`)}${tile(x.budget&&remainingBudget<0?'red':'amber','chart','Orçamento mensal',x.budget?eur(x.budget):'Por definir',x.budget?eur(remainingBudget)+' disponíveis':'Define um limite mensal de referência',x.budget?`<div class="ca-progress${remainingBudget<0?' is-over':''}"><i style="width:${budgetPct.toFixed(1)}%"></i></div>`:'')}${tile('green','cart','Lista de compras atual',eur(sData.listTotal),sData.listSavings>0?`Poupança possível de ${eur(sData.listSavings)} entre lojas`:`${pendingItems} por comprar`+(sData.listUnknown?` · ${sData.listUnknown} sem preço`:''))}${tile('purple','tag','Preços comparados',String(sData.priceComparisons.length),sData.priceComparisons.length?'produtos em mais de 1 loja · '+eurUnit(sData.priceComparisons[0].diff)+'/'+sData.priceComparisons[0].unitLabel+' máx. dif.':'Adiciona ofertas em 2+ lojas para comparar')}</div>
+  const currentPeriod=Finance.today().slice(0,7);
+  host.innerHTML=`<div class="section-head cp-head"><div class="casa-pane-title"><span class="casa-page-icon">${I('chart')}</span><h2>Análises da casa</h2></div><div class="casa-analytics-actions"><div class="casa-analysis-period"><button type="button" class="secondary period-arrow" data-casa-month-step="-1" aria-label="Mês anterior">${I('back')}</button><label>Período<input type="month" id="casaMonth" name="casaMonth" value="${esc(analyticsMonth)}" aria-label="Mês e ano das análises"></label><button type="button" class="secondary period-arrow" data-casa-month-step="1" aria-label="Mês seguinte">${I('forward')}</button></div>${analyticsMonth!==currentPeriod?`<button type="button" class="secondary" id="casaAnalysisToday">Mês atual</button>`:''}<button type="button" id="casaBudget" class="secondary">${I('chart')}Orçamento mensal</button></div></div>
+   <div class="casa-summary-grid cp-tiles ca-summary">${tile('blue','expense','Despesas da casa',eur(sData.currentMonth.total),`${sData.currentMonth.count} ${sData.currentMonth.count===1?'registo':'registos'} · ${(sData.difference>0?'+':'')+eur(sData.difference)} face ao mês anterior`)}${tile(x.budget&&remainingBudget<0?'red':'amber','chart','Orçamento mensal',x.budget?eur(x.budget):'Por definir',x.budget?(remainingBudget<0?eur(-remainingBudget)+' acima do limite':eur(remainingBudget)+' disponíveis'):'Limite mensal de referência',x.budget?`<div class="ca-progress${remainingBudget<0?' is-over':''}"><i style="width:${budgetPct.toFixed(1)}%"></i></div>`:'')}${tile('green','cart','Estimativa da lista atual',eur(sData.listTotal),`${pendingItems} por comprar`+(sData.listUnknown?` · ${sData.listUnknown} sem preço`:'')+(sData.listSavings>0?` · Poupança possível de ${eur(sData.listSavings)}`:''))}</div>
    <div class="cs-pills home-analytics-tabs" role="group" aria-label="Tipo de análise">
     ${[['expenses','Gastos e lista'],['prices','Preços'],['stock','Consumo e desperdício']].map(([id,label])=>'<button type="button" class="secondary" data-home-analysis="'+id+'" aria-pressed="'+(id===homeAnalysisTab)+'">'+label+'</button>').join('')}
    </div>
    <div class="ca-grid" data-home-analysis-panel="expenses" ${homeAnalysisTab!=='expenses'?'hidden':''}>
-    <section class="panel ca-card ca-months"><div class="ca-card-head"><h3>Últimos seis meses</h3><small>Despesas da casa em Movimentos</small></div><div class="ca-chart">${sData.monthly.map(m=>`<div class="ca-col${m.month===analyticsMonth?' is-current':''}" title="${esc(m.month)}: ${eur(m.total)} · ${m.count} movimentos"><b>${m.total?eur(m.total).replace(/,\d+\s?€/,' €'):''}</b><i><em style="height:${(m.total/monthMax*100).toFixed(1)}%"></em></i><small>${shortMonth(m.month)}</small><span>${m.count} reg.</span></div>`).join('')}</div></section>
+    <section class="panel ca-card ca-months"><div class="ca-card-head"><h3>Evolução de seis meses</h3></div><div class="ca-chart">${sData.monthly.map(m=>`<div class="ca-col${m.month===analyticsMonth?' is-current':''}" title="${esc(m.month)}: ${eur(m.total)} · ${m.count} registos"><b>${eur(m.total)}</b><i><em style="height:${(Math.max(0,m.total)/monthMax*100).toFixed(1)}%"></em></i><small>${shortMonth(m.month)}</small></div>`).join('')}</div></section>
     <section class="panel ca-card"><div class="ca-card-head"><h3>Gastos por supermercado / estabelecimento</h3><small>${sData.stores.length} ${sData.stores.length===1?'estabelecimento':'estabelecimentos'}</small></div>${bars(sData.stores,'Sem despesas de supermercado neste mês em Movimentos.')}</section>
     <section class="panel ca-card"><div class="ca-card-head"><h3>Gastos por categoria</h3><small>${sData.categories.length} ${sData.categories.length===1?'categoria':'categorias'}</small></div>${bars(sData.categories,'Sem categorias de casa/alimentação neste mês.')}</section>
     <section class="panel ca-card"><div class="ca-card-head"><h3>Previsão da lista por loja</h3><small>${eur(sData.listTotal)}</small></div>${bars(sData.shoppingStores,'Adiciona artigos com loja e preço à Lista de Compras.')}</section>
@@ -212,49 +218,27 @@
    <div class="ca-prices-panel" data-home-analysis-panel="prices" ${homeAnalysisTab!=='prices'?'hidden':''}>
     ${sData.storeWins.length?`<section class="panel ca-card"><div class="ca-card-head"><h3>Lojas com mais melhores preços</h3><small>Produtos onde cada loja é a mais barata por unidade</small></div><div class="ca-store-wins">${sData.storeWins.map(w=>`<div class="ca-win-chip"><strong>${esc(w.name)}</strong><span>${w.wins} ${w.wins===1?'produto':'produtos'} mais barato(s)</span></div>`).join('')}</div></section>`:''}
     <div class="ca-grid">
-     <section class="panel ca-card"><div class="ca-card-head"><h3>Comparação entre supermercados</h3><small>Maior diferença por unidade (kg, L ou un.)</small></div>${sData.priceComparisons.length?`<div class="ca-prices">${sData.priceComparisons.slice(0,25).map(p=>`<div class="ca-price"><span><b>${esc(p.name)}</b><small>Melhor: <b>${esc(p.best.storeName)}</b> (${eurUnit(p.best.perUnit)}/${esc(p.unitLabel)}) · Mais caro: ${esc(p.worst.storeName)} (${eurUnit(p.worst.perUnit)}/${esc(p.unitLabel)})</small></span><em class="is-down">−${pctFmt.format(p.diffPct)}% (${eurUnit(p.diff)})</em></div>`).join('')}</div>`:`<div class="ca-empty">${I('tag')}<p>Regista preços do mesmo produto em pelo menos duas lojas para ver onde compensa comprar.</p></div>`}</section>
+     <section class="panel ca-card"><div class="ca-card-head"><h3>Comparação entre supermercados</h3><small>Maior diferença por unidade (kg, L ou un.)</small></div>${sData.priceComparisons.length?`<div class="ca-prices">${sData.priceComparisons.slice(0,25).map(p=>`<div class="ca-price"><span><b>${esc(p.name)}</b><small>Melhor: <b>${esc(p.bestName)}</b> (${eurUnit(p.best)}/${esc(p.unitLabel)}) · Mais caro: ${esc(p.worstName)} (${eurUnit(p.worst)}/${esc(p.unitLabel)})</small></span><em class="is-down">−${pctFmt.format(p.diffPct)}% (${eurUnit(p.diff)})</em></div>`).join('')}</div>`:`<div class="ca-empty">${I('tag')}<p>Regista preços do mesmo produto em pelo menos duas lojas para ver onde compensa comprar.</p></div>`}</section>
      <section class="panel ca-card"><div class="ca-card-head"><h3>Evolução dos preços registados</h3><small>Primeiro e último preço por unidade</small></div>${x.priceChanges.length?`<div class="ca-prices">${x.priceChanges.map(p=>`<div class="ca-price"><span><b>${esc(p.name)}</b><small>por ${esc(p.unit)} · ${eurUnit(p.from)} → ${eurUnit(p.to)}</small></span><em class="${p.percent>0.05?'is-up':p.percent<-0.05?'is-down':'is-flat'}">${p.percent>0.05?'▲ ':p.percent<-0.05?'▼ ':''}${pctFmt.format(Math.abs(p.percent))}%</em></div>`).join('')}</div>`:`<div class="ca-empty">${I('tag')}<p>Ainda não há histórico suficiente de alterações de preço.</p></div>`}</section>
     </div>
    </div>
-   <div data-home-analysis-panel="stock" ${homeAnalysisTab!=='stock'?'hidden':''}><details open class="panel ca-card casa-history-disclosure"><summary>Consumo e desperdício por produto · ${usage.length} ${usage.length===1?'produto':'produtos'} com registos no mês</summary>${usage.length?`<div class="casa-table-wrap"><table class="casa-life-table"><thead><tr><th>Produto</th><th>Stock válido agora</th><th>Consumido no mês</th><th>Desperdício no mês</th></tr></thead><tbody>${usage.map(({p,consume,waste})=>`<tr><td>${esc(p.name)}</td><td>${qty(L.available(c0,p.id))} ${esc(p.unit)}</td><td>${qty(consume)} ${esc(p.unit)}</td><td class="${waste?'negative':''}">${qty(waste)} ${esc(p.unit)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Sem consumos nem desperdício registados neste mês.</p>'}</details>
+   <div data-home-analysis-panel="stock" ${homeAnalysisTab!=='stock'?'hidden':''}><details open class="panel ca-card casa-history-disclosure"><summary>Consumo e desperdício por produto · ${usage.length} ${usage.length===1?'produto':'produtos'} com registos no mês</summary>${usage.length?`<div class="casa-table-wrap"><table class="casa-life-table"><thead><tr><th>Produto</th><th>Stock disponível</th><th>Consumido no mês</th><th>Desperdício no mês</th></tr></thead><tbody>${usage.map(({p,consume,waste})=>`<tr><td>${esc(p.name)}</td><td>${qty(L.available(c0,p.id))} ${esc(p.unit)}</td><td>${qty(consume)} ${esc(p.unit)}</td><td class="${waste?'negative':''}">${qty(waste)} ${esc(p.unit)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Sem consumos nem desperdício registados neste mês.</p>'}</details>
    </div><p class="ca-note">${I('alert')}As análises de gastos cruzam automaticamente os teus Movimentos em supermercados e categorias da casa (Alimentação, Casa, Limpeza, Higiene) com o histórico preservado. Consumo e desperdício não somam despesas.</p>`;
   host.querySelectorAll('[data-home-analysis]').forEach(button=>button.onclick=()=>{
    homeAnalysisTab=button.dataset.homeAnalysis;
    host.querySelectorAll('[data-home-analysis]').forEach(control=>control.setAttribute('aria-pressed',String(control===button)));
    host.querySelectorAll('[data-home-analysis-panel]').forEach(panel=>{panel.hidden=panel.dataset.homeAnalysisPanel!==homeAnalysisTab;});
   });
-  $('[name=casaMonth]',host).onchange=e=>{if(Finance.validDate(e.target.value+'-01')){analyticsMonth=e.target.value;analytics();}};window.UnifiedWorkspaceUI?.splitPeriod(host,'casaMonth','das análises da Casa');$('#casaBudget').onclick=()=>form('Orçamento da casa',field('Limite mensal (€)','monthlyBudget',state().monthlyBudget||0,'number','min="0" step="0.01" required'),v=>commit(()=>D.budget(data,Number(v.get('monthlyBudget'))),'Orçamento guardado.'),'Aplica-se ao resumo de compras Casa de cada mês. Zero desativa o limite.');
- 
+  $('#casaAnalysisToday',host)?.addEventListener('click',()=>{analyticsMonth=currentPeriod;analytics();$('#casaMonth',host)?.focus();});
+  $('[name=casaMonth]',host).onchange=e=>{if(Finance.validDate(e.target.value+'-01')){analyticsMonth=e.target.value;analytics();}};for(const button of host.querySelectorAll('[data-casa-month-step]'))button.onclick=()=>{analyticsMonth=FinancePlus.monthAdd(analyticsMonth,Number(button.dataset.casaMonthStep));analytics();host.querySelector('[data-casa-month-step="'+button.dataset.casaMonthStep+'"]')?.focus();};$('#casaBudget').onclick=()=>form('Orçamento da casa',field('Limite mensal (€)','monthlyBudget',state().monthlyBudget||0,'number','min="0" step="0.01" required'),v=>commit(()=>D.budget(data,Number(v.get('monthlyBudget'))),'Orçamento guardado.'),'Aplica-se ao resumo de compras Casa de cada mês. Zero desativa o limite.');
+
  const legacy=state().legacyActivity.slice().sort((a,b)=>b.date.localeCompare(a.date));
  if(legacy.length)host.querySelector('[data-home-analysis-panel="stock"]').insertAdjacentHTML('beforeend','<details class="panel"><summary>Consumo e desperdício históricos ('+legacy.length+')</summary><p>Registos importados; não retiram stock nem criam movimentos financeiros. Primeiros 100 registos; o arquivo original completo permanece preservado nos dados e nas cópias de segurança.</p><div class="casa-table-wrap"><table class="casa-life-table"><thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th></tr></thead><tbody>'+legacy.slice(0,100).map(r=>{const p=state().catalog.find(p=>p.id===r.catalogId);return '<tr><td>'+esc(r.date)+'</td><td>'+esc(p?.name||'Produto indisponível')+'</td><td>'+(r.type==='waste'?'Desperdício':'Consumo')+'</td><td>'+qty(r.qty)+' '+esc(p?.unit||'')+'</td></tr>';}).join('')+'</tbody></table></div></details>');
- 
+
 }
  function enhance(target){
-  const stock=(!target||target==='casaStock')?$('#casaStock .casa-card-grid'):null;if(stock){
-   document.querySelectorAll('#casaStockSearch').forEach(n=>n.closest('.casa-filter-bar')?.remove());
-   const filter=document.createElement('div');filter.className='casa-filter-bar';
-   filter.innerHTML='<label>Pesquisar stock<input id="casaStockSearch" type="search" placeholder="Produto ou localização"></label><label>Mostrar<select id="casaStockFilter"><option value="active">Com stock</option><option value="all">Todos os lotes</option><option value="expired">Expirados</option><option value="soon">Validade até sete dias</option><option value="opened">Abertos</option></select></label><span class="casa-stock-count" role="status"></span>';
-   stock.before(filter);
-   const search=$('#casaStockSearch'),select=$('#casaStockFilter'),count=$('.casa-stock-count',filter);
-   const place=l=>String(l.location||'').trim()||'Sem localização',locations=[...new Set(['Frigorífico','Congelador','Despensa',...state().stock.map(place)])];
-   if(!locations.includes(stockLocations.get(key)))stockLocations.set(key,'');
-   const places=document.createElement('nav');places.className='casa-pantry-locations';places.setAttribute('aria-label','Locais da despensa');
-   places.innerHTML=['',...locations].map(p=>'<button type="button" class="secondary" data-pantry-place="'+esc(p)+'" aria-pressed="'+(p===(stockLocations.get(key)||''))+'">'+esc(p||'Todos os locais')+'</button>').join('');filter.prepend(places);
-   search.value=stockSearch;select.value=stockMode;
-   const paint=()=>{
-    stockSearch=search.value;stockMode=select.value;
-    const q=stockSearch.toLocaleLowerCase('pt'),mode=stockMode,c=state(),today=Finance.today();let visible=0;
-    [...stock.querySelectorAll('.casa-stock-card')].forEach((card,n)=>{
-     const lot=c.stock.find(l=>l.id===card.dataset.stockLot),positive=L.remaining(c,lot)>0;
-     card.hidden=!!stockLocations.get(key)&&place(lot)!==stockLocations.get(key)||!card.textContent.toLocaleLowerCase('pt').includes(q)||(mode!=='all'&&!positive)||(mode==='expired'&&(!lot.expiry||lot.expiry>=today))||(mode==='soon'&&(!lot.expiry||lot.expiry<today||lot.expiry>dateOffset(7)))||(mode==='opened'&&!lot.opened);
-     if(!card.hidden)visible++;
-    });
-    count.textContent=`${visible} ${visible===1?'lote':'lotes'}`;
-   };
-   search.oninput=paint;select.onchange=paint;for(const b of places.querySelectorAll('button'))b.onclick=()=>{stockLocations.set(key,b.dataset.pantryPlace);for(const button of places.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button===b));paint();};paint();
-  }
   document.querySelectorAll((!target||target==='casaRecipes')?'[data-recipe-edit]':'[data-no-recipe]').forEach(b=>{const r=state().recipes.find(r=>r.id===b.dataset.recipeEdit),cost=D.recipeCost(data,r.id,r.servings),text=document.createElement('p');b.closest('article').querySelector('.casa-recipe-cost')?.remove();text.className='casa-card-meta casa-recipe-cost';text.textContent=cost.missing.length?'Custo incompleto · falta preço: '+cost.missing.join(', '):'Custo estimado: '+eur(cost.total)+' · '+eur(cost.perServing)+' / porção';b.closest('article').append(text);});
-  $('#casaMeals .casa-meal-suggestion')?.remove();const suggestion=(!target||target==='casaMeals')?D.suggestRecipes(data)[0]:null;if(suggestion?.feasible&&(!target||target==='casaMeals')){const text=document.createElement('p');text.className='panel casa-meal-suggestion';text.textContent='Sugestão com stock disponível: '+suggestion.name+(suggestion.expiry!=='9999'?' · ingrediente com validade '+suggestion.expiry:'')+'. Confirma os lotes ao preparar.';$('#casaMeals .section-head').after(text);}
+  $('#casaMeals .casa-meal-suggestion')?.remove();const suggestion=(!target||target==='casaMeals')?D.suggestRecipes(data)[0]:null;if(suggestion?.feasible&&(!target||target==='casaMeals')){const text=document.createElement('p');text.className='panel casa-meal-suggestion';text.textContent='Sugestão com stock disponível: '+suggestion.name+'. Confirma os lotes ao preparar.';$('#casaMeals .section-head').after(text);}
   if(view==='casaAnalytics')analytics();
  }
  window.CasaDailyUI=Object.freeze({render:enhance,compareForm,listsForm,correctionForm,attachForm,linkMovementForm,enhancePurchase});

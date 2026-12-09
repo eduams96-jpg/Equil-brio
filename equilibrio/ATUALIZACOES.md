@@ -1,3 +1,21 @@
+# Atualizações Windows com `.equpdate`
+
+## 1.0.70 · Estável
+
+- Resumo e revisão mensal com conferência de contas, ajustes de saldo, histórico e próximos passos do mês seguinte.
+- Movimentos e Agenda com pedido de fatura no registo. Planeamento com alertas por categoria e previsão da margem por conta e data.
+- Casa com catálogo de embalagens e comparação por unidade, stock sem campos de validade, compras em modo interativo e exportação para PDF.
+- Dados e Definições reorganizados. A consulta de preços do Continente mostra uma proposta antes de guardar. Os avisos com data podem ser escolhidos para envio ao Google Calendar depois da autorização.
+- O instalador completo e o pacote assinado de atualização estão na [versão 1.0.70 no GitHub](https://github.com/eduams96-jpg/Equil-brio/releases/tag/v1.0.70).
+
+## Como funciona
+
+O instalador completo 1.0.50 inicia este percurso. Instala-o na pasta do Equilíbrio existente para continuar a usar o perfil de dados. A partir dessa versão, abre **Definições → Backup e Atualização → Atualizar aplicação** e escolhe o ficheiro `.equpdate` da versão seguinte. O Equilíbrio verifica a assinatura e o instalador contido no ficheiro, pede confirmação, guarda uma cópia de segurança e abre o instalador do Windows. Conclui os passos do instalador e volta a abrir o Equilíbrio. A versão em uso e o resultado aparecem no mesmo painel.
+
+Para uma entrega, compila o instalador Windows da versão de destino com `npm run desktop:build:win`. Define `EQUILIBRIO_UPDATE_SIGNING_KEY` com o caminho absoluto da chave de publicação e executa `node scripts/package-installer-update.cjs <instalador> <pasta-da-entrega>`. O resultado tem o nome `Equilibrio-<versão>.equpdate`. Um pacote completo pode atualizar diretamente qualquer versão anterior que já reconheça este formato e a chave de publicação.
+
+A chave privada Ed25519 fica fora do projeto. Guarda uma cópia protegida fora do computador para recuperação. Se a chave se perder, distribui um novo instalador completo com a nova chave pública antes de voltar a publicar ficheiros `.equpdate`.
+
 # 1.0.43 · Revisão profunda e endurecimento
 
 Auditoria completa ao projeto Windows, partilha em rede e Android, empacotada na **1.0.43** (`D:\Equilibrio\Entrega-v1.0.43-20261124`):

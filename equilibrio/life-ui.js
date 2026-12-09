@@ -82,14 +82,19 @@
     el.title = label;
   }
 
-  function readPersistedSpace(entry) {
+  function readStoredLedger(entry) {
     if (!entry) throw Error("Espaço inexistente.");
     const direct = window.DesktopPersistence?.readSpace?.(entry.id) || window.financasDesktop?.dataReadSpaceSync?.(entry.id) || window.financasDesktop?.readSqliteSpaceSync?.(entry.id);
-    if (direct?.data) return F.normalize(direct.data);
-    if (entry.key === key) return F.normalize(structuredClone(data));
+    if (direct?.error) throw Error(direct.error);
+    if (direct?.data) return direct.data;
+    if (window.DesktopPersistence) throw Error("O espaço já não está disponível em SQLite. Reabre a aplicação para atualizar a lista.");
+    if (entry.key === key) return structuredClone(data);
     const raw = localStorage.getItem(entry.key);
     if (!raw) throw Error("Não existem dados guardados para este espaço.");
-    return F.normalize(JSON.parse(raw));
+    return JSON.parse(raw);
+  }
+  function readPersistedSpace(entry) {
+    return F.normalize(readStoredLedger(entry));
   }
   function syncDesktopSpaceCatalog(expected) {
     if (!window.DesktopPersistence?.persistFullStateSync) return true;
@@ -105,10 +110,12 @@
     assertSpaceWritable();
     // Prepare all ledgers from the authoritative source before touching cache.
     // A failed cache write or SQLite transaction must not leave a ghost space.
-    const expected = Object.fromEntries(registry.map(entry => [entry.key, JSON.stringify(readPersistedSpace(entry))]));
+    const stored = new Map(registry.map(entry => [entry.key, readStoredLedger(entry)]));
+    // Compare the stored snapshot before normalizing legacy fields for the write.
+    const expected = Object.fromEntries(Array.from(stored, ([storageKey, ledger]) => [storageKey, JSON.stringify(ledger)]));
     expected.equilibrioSpaces = JSON.stringify(registry);
     const ledgers = new Map(nextRegistry.map(entry => {
-      const source = supplied[entry.key] ?? readPersistedSpace(registry.find(s => s.key === entry.key));
+      const source = supplied[entry.key] ?? stored.get(entry.key);
       return [entry.key, F.normalize({ ...structuredClone(source), spaceName: entry.name })];
     }));
     const keys = new Set(['equilibrioSpaces', ...registry.map(s => s.key), ...nextRegistry.map(s => s.key)]);
@@ -145,12 +152,7 @@
     if (!window.financasDesktop?.isDesktop) $("#pauseFileBackup")?.click();
     key = target.key;
     data = next;
-    // Reconfirm critical arrays from the normalized SQLite tables.
-    const refreshed = window.DesktopPersistence?.refreshCriticalDomains?.(target.id);
-    if (refreshed?.ok === false) {
-      storageProblem = true;
-      throw Error('Não foi possível confirmar o espaço em SQLite. Reabre a aplicação antes de continuar.');
-    }
+    if (window.DesktopPersistence) data.spaceName = target.name;
     storageProblem = false;
     undoState = null;
     CompleteUI.updatedFromDisk();
@@ -296,6 +298,11 @@
     }, "Altera apenas o nome; os dados mantêm-se no mesmo espaço.", "Guardar nome");
   }
   let renderBeneficiaries;
+  function beneficiaryNames() {
+    const names = [...(data.savedBeneficiaries || []), ...(data.transactions || []).map(t => (t.beneficiary || '').trim())];
+    const hidden = new Set(Array.isArray(data.hiddenBeneficiaries) ? data.hiddenBeneficiaries : []);
+    return [...new Set(names.filter(name => name && !hidden.has(name)))].sort((a, b) => a.localeCompare(b, 'pt'));
+  }
   const settingsGrid = document.querySelector("#settings .settings-grid");
   if (settingsGrid) {
     const card = document.createElement("article"); card.className = "panel space-settings";
@@ -303,10 +310,10 @@
     settingsGrid.prepend(card);
     $("#settingsAddSpace").onclick = addSpace; $("#settingsRenameSpace").onclick = renameSpace; $("#settingsDuplicateSpace").onclick = duplicateSpace; $("#settingsDeleteSpace").onclick = deleteSpace;
     const beneficiaries = document.createElement("details"); beneficiaries.className = "panel beneficiary-settings"; beneficiaries.innerHTML = '<summary>Beneficiários / estabelecimentos <span id="beneficiarySettingsCount" class="muted"></span></summary><label>Pesquisar<input id="beneficiarySettingsSearch" type="search"></label><div id="beneficiarySettingsList"></div><button type="button" class="secondary" id="addBeneficiarySetting">+ Adicionar beneficiário</button>'; settingsGrid.append(beneficiaries);
-    renderBeneficiaries = () => { const list = [...new Set([...(data.savedBeneficiaries || []), ...(data.transactions || []).map(t => (t.beneficiary || "").trim())].filter(Boolean))].filter(name=>!(Array.isArray(data.hiddenBeneficiaries)?data.hiddenBeneficiaries:[]).includes(name)).sort((a,b)=>a.localeCompare(b,"pt")); $("#beneficiarySettingsCount").textContent = '· ' + list.length;
+    renderBeneficiaries = () => { const list = beneficiaryNames(); $("#beneficiarySettingsCount").textContent = '· ' + list.length;
       const query = PracticalFinance.norm($("#beneficiarySettingsSearch").value);
       const visible = list.filter(name => PracticalFinance.norm(name).includes(query));
-      $("#beneficiarySettingsList").innerHTML = visible.length ? visible.map((name)=>`<div class="beneficiary-setting-row"><span>${esc(name)}</span><button type="button" class="link-button" data-edit-beneficiary="${esc(name)}">Editar nome sugerido</button><button type="button" class="link-button danger" data-remove-beneficiary="${esc(name)}">Remover da lista</button></div>`).join("") : '<p class="muted">'+(list.length?'Nenhum beneficiário corresponde à pesquisa.':'Ainda não existem beneficiários memorizados.')+'</p>'; document.querySelectorAll("[data-remove-beneficiary]").forEach((b)=>b.onclick=()=>commit(()=>{ data.savedBeneficiaries=(data.savedBeneficiaries||[]).filter(x=>x!==b.dataset.removeBeneficiary); data.hiddenBeneficiaries=[...new Set([...(Array.isArray(data.hiddenBeneficiaries)?data.hiddenBeneficiaries:[]),b.dataset.removeBeneficiary])]; },"Beneficiário ocultado nas sugestões; histórico preservado.")); };
+      $("#beneficiarySettingsList").innerHTML = visible.length ? visible.map((name)=>`<div class="beneficiary-setting-row"><span class="settings-name">${ProviderIcons.html(name)}<b>${esc(name)}</b></span><div class="row-actions"><button type="button" class="link-button" data-name-icon="${esc(name)}">Editar ícone</button><button type="button" class="link-button" data-edit-beneficiary="${esc(name)}">Editar nome sugerido</button><button type="button" class="link-button danger" data-remove-beneficiary="${esc(name)}">Remover da lista</button></div></div>`).join("") : '<p class="muted">'+(list.length?'Nenhum beneficiário corresponde à pesquisa.':'Ainda não existem beneficiários memorizados.')+'</p>'; document.querySelectorAll("[data-remove-beneficiary]").forEach((b)=>b.onclick=()=>commit(()=>{ data.savedBeneficiaries=(data.savedBeneficiaries||[]).filter(x=>x!==b.dataset.removeBeneficiary); data.hiddenBeneficiaries=[...new Set([...(Array.isArray(data.hiddenBeneficiaries)?data.hiddenBeneficiaries:[]),b.dataset.removeBeneficiary])]; },"Beneficiário ocultado nas sugestões; histórico preservado.")); };
     $("#beneficiarySettingsSearch").oninput = renderBeneficiaries;
     beneficiaries.addEventListener("toggle", () => { if(beneficiaries.open)renderBeneficiaries(); });
     beneficiaries.addEventListener("click", e => {
@@ -326,7 +333,7 @@
   const globalButton = document.createElement("div");
   globalButton.className = "inline-global-search";
   globalButton.innerHTML =
-    '<label class="inline-search-label"><span aria-hidden="true">⌕</span><input id="inlineGlobalQuery" type="search" aria-label="Pesquisar tudo" placeholder="Pesquisar tudo…" autocomplete="off" aria-controls="inlineGlobalResults"></label><div id="inlineGlobalResults" class="inline-search-results" aria-live="polite" hidden></div>';
+    '<label class="inline-search-label"><span aria-hidden="true">⌕</span><input id="inlineGlobalQuery" type="search" aria-label="Pesquisar tudo" placeholder="Pesquisar…" autocomplete="off" aria-controls="inlineGlobalResults"></label><div id="inlineGlobalResults" class="inline-search-results" aria-live="polite" hidden></div>';
   const topSearchSlot = document.getElementById("topSearchSlot");
   (topSearchSlot || $(".workspace-bar")).append(globalButton);
   document.addEventListener(
@@ -766,7 +773,16 @@
     if (lifeDirty.subscriptions && (view === "subscriptionsHub" || view === "insights")) renderSubscriptions();
     if (lifeDirty.assets && view === "assets") renderAssets();
     if (lifeDirty.investments && view === "investments") renderInvestments();
-    if (lifeDirty.documents && documentsVisible()) renderDocuments(true);
+    if (documentsVisible()) {
+      if (lifeDirty.documents) renderDocuments(true);
+    } else {
+      narrowDocumentOpen = false;
+      docs.querySelector(".document-library")?.classList.remove("show-detail");
+      if (documentPreviewController && !documentPreviewController.signal.aborted) {
+        documentPreviewController.abort();
+        lifeDirty.documents = true;
+      }
+    }
   }
   function render() {
     if (searchSpace !== key) {
@@ -837,134 +853,343 @@
         "subscriptionsHub",
       );
   }
-  let selectedDocument='';
+  let selectedDocument = "";
+  let documentView = "";
+  let documentSpace = null;
+  let missingSearch = "";
+  let missingLimit = 30;
+  let narrowDocumentOpen = false;
+  let documentPreviewController;
+  const documentIcon = name => window.InterfaceUI?.icon(name) || "";
+
+  function resetDocumentFilters() {
+    documentYear = documentQuery = documentFrom = documentTo = documentMin = documentMax = "";
+    documentType = "all";
+  }
+
+  function syncDocumentSpace() {
+    if (documentSpace === key) return;
+    documentSpace = key;
+    documentView = selectedDocument = missingSearch = "";
+    missingLimit = 30;
+    narrowDocumentOpen = false;
+    resetDocumentFilters();
+  }
+
+  function archiveRecords() {
+    return L.documents(data, {
+      year: documentYear, query: documentQuery, from: documentFrom, to: documentTo,
+      min: documentMin, max: documentMax, type: documentType,
+    });
+  }
+
+  function pendingDocuments() {
+    return data.transactions.filter(F.missingReceipt)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  }
+
   function openDocument(id) {
     const t = find("transactions", id);
     if (!t?.attachment) return notice("Este movimento já não tem comprovativo.", true);
-    selectedDocument = t.id;
-    documentYear = documentQuery = documentFrom = documentTo = documentMin = documentMax = "";
-    documentType = "all";
+    syncDocumentSpace();
+    selectedDocument = String(t.id);
+    documentView = "archive";
+    narrowDocumentOpen = true;
+    resetDocumentFilters();
     renderDocuments(true);
     navigate("documentsHub");
   }
 
-  let documentView='archive';
-  function renderDocumentResults() {
-    const resultsHost = docs.querySelector("#documentResults");
-    if (!resultsHost) return;
-    const records = L.documents(data, {
-      year: documentYear,
-      query: documentQuery,
-      from: documentFrom,
-      to: documentTo,
-      min: documentMin,
-      max: documentMax,
-      type: documentType,
-    });
-    const eligible = data.transactions
-      .filter(F.missingReceipt)
-      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    const total = records.reduce((n, t) => n + (+t.amount || 0), 0);
-    const pdfs = records.filter((t) => t.attachment?.type === "application/pdf").length;
-    const images = records.length - pdfs;
-    const sizeLabel = (bytes) => {
-      bytes = Number(bytes) || 0;
-      if (!bytes) return "";
-      if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
-      return (bytes / 1024 / 1024).toFixed(1).replace(".0", "") + " MB";
-    };
-    resultsHost.innerHTML =
-      '<div class="document-metrics"><article><span>Na seleção</span><strong>' + records.length + '</strong><small>comprovativos</small></article><article><span>Valor associado</span><strong>' + eur(total) + '</strong><small>dos movimentos</small></article><article><span>PDF / imagem</span><strong>' + pdfs + ' / ' + images + '</strong><small>ficheiros</small></article><article><span>Comprovativos pedidos em falta</span><strong>' + eligible.length + '</strong><small>todo o histórico</small></article></div>' +
-      (records.length ? '<div id="documentRows" class="document-list">' + records.map((t) => {
-        const a = t.attachment || {};
-        const type = a.type === "application/pdf" ? "PDF" : "Imagem";
-        const entity = t.documentEntity || t.receiptMerchant || t.beneficiary || t.description;
-        const meta = [dateLabel(t.date), entity, eur(t.amount), type, sizeLabel(a.size)].filter(Boolean).join(" · ");
-        return '<div class="attention-row document-row"><div class="document-main"><div class="document-title"><span class="document-type-badge ' + (type === "PDF" ? 'pdf' : 'image') + '">' + type + '</span><b>' + esc(a.name || "Comprovativo") + '</b></div><p>' + esc(meta) + '</p></div><div class="decision-actions">' +
-          b("Abrir", "receipt", t.id) +
-          b("Guardar cópia", "life-doc-save", t.id) +
-          b("Movimento", "life-doc-movement", t.id) +
-          b("Entidade", "life-doc-entity", t.id) +
-          '</div></div>';
-      }).join("") + '</div>' : '<div class="empty">Nenhum comprovativo corresponde aos filtros.</div>') +
-      '<details class="documents-missing"><summary>Comprovativos pedidos em falta <span class="pill">' + eligible.length + '</span></summary><p>Inclui despesas de todos os meses com um pedido de fatura por completar. Arrasta um PDF ou imagem para o movimento, ou anexa aqui.</p><div>' +
-      eligible.slice(0, 30).map((t) => '<div class="attention-row"><div><b>' + esc(t.description) + '</b><p>' + dateLabel(t.date) + ' · ' + esc(t.account) + ' · ' + eur(t.amount) + '</p></div><div class="decision-actions">' + b("Anexar", "attach-receipt", t.id) + b("Ver movimento", "life-doc-movement", t.id) + '</div></div>').join("") +
-      (eligible.length > 30 ? '<p class="muted">A mostrar os 30 movimentos mais recentes sem comprovativo.</p>' : '') +
-      '</div></details>';
-
-    const rows=resultsHost.querySelectorAll('#documentRows>.document-row');
-    if(rows.length){
-      const library=document.createElement('div');library.className='document-library';
-      const list=document.createElement('div');list.className='document-library-list';list.setAttribute('aria-label','Comprovativos guardados');list.innerHTML='<div class="u-table-scroll"><table class="u-table"><thead><tr><th>Documento</th><th>Data</th><th>Valor</th></tr></thead><tbody></tbody></table></div>';
-      const inspector=document.createElement('aside');inspector.className='document-inspector';inspector.setAttribute('aria-label','Comprovativo selecionado');
-      const previews=document.createElement('div'),owned=document.createElement('div');previews.className='document-preview';owned.className='document-selected-actions';const heading=document.createElement('div');heading.className='document-inspector-heading';heading.innerHTML='<h3>Comprovativo selecionado</h3><p>Consulta o original e as ações do registo.</p>';inspector.append(heading,previews,owned);
-      resultsHost.querySelector('#documentRows').before(library);library.append(list,inspector);
-      const entries=[...rows].map((row,i)=>{const tx=records[i],button=document.createElement('button');button.type='button';button.className='document-select';button.dataset.documentSelect=tx.id;button.innerHTML='<b>'+esc(tx.documentEntity||tx.receiptMerchant||tx.beneficiary||tx.description)+'</b><small>'+esc(tx.attachment?.name||'Comprovativo')+'</small>';const tr=list.querySelector('tbody').insertRow();tr.insertCell().append(button);tr.insertCell().textContent=dateLabel(tx.date);tr.insertCell().textContent=eur(tx.amount);owned.append(row);return {row,button,tx};});
-      const select=(id)=>{selectedDocument=id;previews.replaceChildren();for(const e of entries){const active=e.tx.id===id;e.row.hidden=!active;e.button.closest('tr').classList.toggle('is-selected',active);e.button.setAttribute('aria-pressed',String(active));if(active){const a=e.tx.attachment,isPdf=a?.type==='application/pdf'&&/^data:application\/pdf;base64,[A-Za-z0-9+/=\r\n]+$/.test(a.data||''),isImg=!isPdf&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(a?.data||'');if(isPdf||isImg){const media=document.createElement(isPdf?'iframe':'img');if(media.tagName==='IFRAME'){media.title='Pré-visualização de '+(a.name||'PDF');media.sandbox='allow-same-origin';media.referrerPolicy='no-referrer';}else media.alt='Comprovativo de '+e.tx.description;media.src=a.data;previews.append(media);}else{const p=document.createElement('p');p.textContent='Pré-visualização indisponível. Usa Abrir para consultar o ficheiro.';previews.append(p);}}}};
-      entries.forEach((e,i)=>{e.button.onclick=()=>select(e.tx.id);e.button.onkeydown=event=>{if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;event.preventDefault();const n=event.key==='Home'?0:event.key==='End'?entries.length-1:Math.max(0,Math.min(entries.length-1,i+(event.key==='ArrowDown'?1:-1)));select(entries[n].tx.id);entries[n].button.focus();};});
-      select(entries.some(e=>e.tx.id===selectedDocument)?selectedDocument:entries[0].tx.id);
-      resultsHost.querySelector('#documentRows').remove();
-    }
-    const missing=resultsHost.querySelector('.documents-missing');
-    const archive=resultsHost.querySelector('.document-library,.empty');
-    if(archive)archive.hidden=documentView==='missing';
-    if(missing){missing.hidden=documentView!=='missing';missing.open=!missing.hidden;}
-    window.ReceiptAssistanceUI?.refreshDocuments();
+  function documentButton(label, icon, action, id, type = "secondary") {
+    return `<button type="button" class="${type}" data-action="${esc(action)}" data-id="${esc(id)}">${documentIcon(icon)}<span>${esc(label)}</span></button>`;
   }
+
+  function renderAttachmentPreview(host, record) {
+    documentPreviewController?.abort();
+    const attachment = record.attachment;
+    const source = attachment.data || "";
+    const isPdf = attachment.type === "application/pdf" && /^data:application\/pdf;base64,[A-Za-z0-9+/=\r\n]+$/.test(source);
+    const isImage = !isPdf && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(source);
+    if (!isPdf && !isImage) {
+      host.textContent = "Pré-visualização indisponível. Usa Abrir ficheiro para consultar o comprovativo.";
+      return;
+    }
+    if (isPdf) {
+      const controller = new AbortController();
+      documentPreviewController = controller;
+      const status = document.createElement("p");
+      status.setAttribute("role", "status");
+      status.textContent = "A preparar pré-visualização…";
+      host.replaceChildren(status);
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", "Primeira página de " + (attachment.name || "PDF"));
+      ReceiptReader.previewPdf(source, canvas, controller.signal).then(pages => {
+        if (controller.signal.aborted || !host.isConnected) return;
+        host.replaceChildren(canvas);
+        if (pages > 1) {
+          const caption = document.createElement("small");
+          caption.textContent = "Página 1 de " + pages;
+          host.append(caption);
+        }
+      }).catch(() => {
+        if (controller.signal.aborted || !host.isConnected) return;
+        status.textContent = "Pré-visualização indisponível. Usa Abrir ficheiro para consultar o comprovativo.";
+      });
+      return;
+    }
+    const media = document.createElement("img");
+    media.alt = "Comprovativo de " + record.description;
+    media.src = source;
+    host.replaceChildren(media);
+  }
+
+  function renderDocumentResults() {
+    const host = docs.querySelector("#documentResults");
+    if (!host) return;
+    documentPreviewController?.abort();
+    const records = archiveRecords();
+    const total = records.reduce((sum, record) => sum + F.cents(record.amount), 0) / 100;
+    const pdfCount = records.filter(record => record.attachment.type === "application/pdf").length;
+    const imageCount = records.length - pdfCount;
+    const label = records.length === 1 ? "comprovativo" : "comprovativos";
+    host.innerHTML = '<div class="document-result-summary" role="status"><span><strong>' +
+      records.length + '</strong> ' + label + ' · ' + pdfCount + ' PDF · ' + imageCount +
+      (imageCount === 1 ? ' imagem' : ' imagens') + '</span><span>Valor associado <strong class="amount">' +
+      eur(total) + '</strong></span></div>';
+
+    if (!records.length) {
+      host.insertAdjacentHTML("beforeend", '<div class="document-empty">' + documentIcon("receipt") +
+        '<strong>' + (data.transactions.some(t => t.attachment) ? "Nenhum comprovativo corresponde aos filtros." : "O arquivo está vazio.") + '</strong></div>');
+      return;
+    }
+
+    host.insertAdjacentHTML("beforeend", `<div class="document-library">
+      <section class="document-library-list" aria-label="Comprovativos guardados">
+        <h3 class="document-library-title">Comprovativos guardados</h3>
+        <div class="document-list-scroll">${records.map(t => {
+          const pdf = t.attachment.type === "application/pdf";
+          const entity = t.documentEntity || t.receiptMerchant || t.beneficiary || t.description;
+          return `<button type="button" class="document-select" data-document-select="${esc(t.id)}" aria-pressed="false">
+            <span class="document-file-icon${pdf ? " is-pdf" : ""}">${documentIcon(pdf ? "document" : "image")}</span>
+            <span class="document-list-name"><b>${esc(entity)}</b><small>${esc(t.attachment.name || "Comprovativo")}</small></span>
+            <span class="document-list-meta"><strong class="amount">${eur(t.amount)}</strong><small>${dateLabel(t.date)}</small></span>
+          </button>`;
+        }).join("")}</div>
+      </section>
+      <aside class="document-inspector" aria-label="Comprovativo selecionado">
+        <button type="button" class="secondary document-back">${documentIcon("back")}Voltar ao arquivo</button>
+        <div class="document-selected-actions"></div>
+        <div class="document-preview"></div>
+      </aside></div>`);
+
+    const library = host.querySelector(".document-library");
+    const inspector = library.querySelector(".document-inspector");
+    const actions = library.querySelector(".document-selected-actions");
+    const preview = library.querySelector(".document-preview");
+    const buttons = [...library.querySelectorAll(".document-select")];
+    const compact = window.matchMedia("(max-width: 760px)");
+    const back = library.querySelector(".document-back");
+
+    function selectDocument(index, openDetail = false) {
+      const t = records[index];
+      selectedDocument = String(t.id);
+      if (openDetail && compact.matches) narrowDocumentOpen = true;
+      library.classList.toggle("show-detail", narrowDocumentOpen);
+      buttons.forEach((element, itemIndex) => element.setAttribute("aria-pressed", String(itemIndex === index)));
+      const a = t.attachment;
+      const entity = t.documentEntity || t.receiptMerchant || t.beneficiary || t.description;
+      const type = a.type === "application/pdf" ? "PDF" : "Imagem";
+      actions.innerHTML = `<div class="document-row">
+        <div class="document-title"><span class="document-type-badge ${type === "PDF" ? "pdf" : "image"}">${type}</span>
+          <h3 tabindex="-1">${esc(a.name || "Comprovativo")}</h3></div>
+        <p class="document-record-meta"><b>${esc(entity)}</b><span>${dateLabel(t.date)}</span><strong class="amount">${eur(t.amount)}</strong></p>
+        <div class="decision-actions">
+          ${documentButton("Abrir ficheiro", "document", "receipt", t.id, "primary")}
+          ${documentButton("Ver movimento", "transfer", "life-doc-movement", t.id)}
+          <details class="document-more"><summary>${documentIcon("more")}Mais ações</summary><div>
+            ${documentButton("Guardar cópia", "download", "life-doc-save", t.id)}
+            ${documentButton("Editar entidade", "edit", "life-doc-entity", t.id)}
+          </div></details>
+        </div></div>`;
+      renderAttachmentPreview(preview, t);
+      window.ReceiptAssistanceUI?.refreshDocuments();
+      if (openDetail && compact.matches) {
+        library.scrollIntoView({block: "start"});
+        inspector.querySelector("h3").focus({preventScroll: true});
+      }
+    }
+
+    let currentIndex = records.findIndex(t => String(t.id) === selectedDocument);
+    // After filtering, show the matching list before opening another item.
+    if (currentIndex < 0) {
+      currentIndex = 0;
+      narrowDocumentOpen = false;
+    }
+    selectDocument(currentIndex);
+    back.onclick = () => {
+      narrowDocumentOpen = false;
+      library.classList.remove("show-detail");
+      const button = buttons.find(item => item.dataset.documentSelect === selectedDocument);
+      if (button) button.focus();
+    };
+    buttons.forEach((element, index) => {
+      element.onclick = () => selectDocument(index, true);
+      element.onkeydown = event => {
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+          : Math.max(0, Math.min(buttons.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
+        selectDocument(next);
+        buttons[next].focus();
+      };
+    });
+  }
+
+  function renderPendingDocuments(eligible) {
+    const target = docs.querySelector("#documentsPendingList");
+    const terms = ReceiptFinance.nameKey(missingSearch).split(" ").filter(Boolean);
+    const rows = eligible.filter(t => {
+      const text = ReceiptFinance.nameKey([t.description, t.account, t.beneficiary, t.category].filter(Boolean).join(" "));
+      return terms.every(term => text.includes(term));
+    });
+    const label = rows.length === 1 ? "movimento por anexar" : "movimentos por anexar";
+    target.innerHTML = `<div class="document-result-summary" role="status"><span><strong>${rows.length}</strong> ${label}</span></div>
+      ${rows.length ? `<div class="documents-missing" aria-label="Pedidos de comprovativo">
+        ${rows.slice(0, missingLimit).map(t => `<article class="document-pending-row">
+          <span class="document-file-icon">${documentIcon("receipt")}</span>
+          <div class="document-pending-name"><h3>${esc(t.description)}</h3><p>${dateLabel(t.date)} · ${esc(t.account)}</p></div>
+          <strong class="amount">${eur(t.amount)}</strong>
+          <div class="decision-actions">${documentButton("Anexar", "upload", "attach-receipt", t.id, "primary")}
+            ${documentButton("Ver movimento", "transfer", "life-doc-movement", t.id)}</div>
+        </article>`).join("")}</div>` : `<div class="document-empty">${documentIcon(eligible.length ? "search" : "check")}
+          <strong>${eligible.length ? "Nenhum pedido corresponde à pesquisa." : "Os pedidos estão em dia."}</strong>
+          ${eligible.length ? "" : "<p>As despesas marcadas com «Pedir fatura» aparecem aqui até receberem o comprovativo.</p>"}</div>`}`;
+    if (rows.length <= missingLimit) return;
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "secondary documents-show-more";
+    more.textContent = "Mostrar mais · " + (rows.length - missingLimit) + " por ver";
+    more.onclick = () => {
+      const next = missingLimit;
+      missingLimit += 30;
+      renderPendingDocuments(eligible);
+      target.querySelectorAll(".document-pending-row [data-action=attach-receipt]")[next]?.focus();
+    };
+    target.append(more);
+  }
+
   function renderDocuments(force = false) {
     if (!force && !documentsVisible()) { lifeDirty.documents = true; return; }
     lifeDirty.documents = false;
-    const filtersOpen=docs.querySelector('.document-filter-toggle')?.open||false;
-    docs.innerHTML =
-      '<div class="panel documents-panel"><div class="panel-heading documents-heading"><div><h2>Comprovativos</h2><p>Arquivo pesquisável dos ficheiros associados aos movimentos. PDFs são guardados no formato original; abrir, guardar uma cópia ou exportar não altera os saldos.</p></div></div>' +
-      '<div class="document-filter-grid">' +
-      field("Pesquisa", "documentQuery", documentQuery, "search", 'placeholder="Loja, artigo, texto da fatura ou ficheiro"') +
-      field("Ano", "documentYear", documentYear, "text", 'inputmode="numeric" maxlength="4" placeholder="Todos"') +
-      field("De", "documentFrom", documentFrom, "date") +
-      field("Até", "documentTo", documentTo, "date") +
-      field("Valor mín. (€)", "documentMin", documentMin, "number", 'min="0" step="0.01"') +
-      field("Valor máx. (€)", "documentMax", documentMax, "number", 'min="0" step="0.01"') +
-      select("Tipo", "documentType", [["all","Todos"],["pdf","PDF"],["image","Imagem"]], documentType) +
-      '</div><div class="decision-actions document-toolbar">' +
-      b("Limpar filtros", "life-doc-clear") +
-      b("Exportar seleção em ZIP", "life-doc-zip") +
-      '</div><div id="documentResults"></div></div>';
+    syncDocumentSpace();
+    const eligible = pendingDocuments();
+    if (!documentView) documentView = eligible.length ? "missing" : "archive";
+    const archiveCount = data.transactions.filter(t => t.attachment).length;
+    const filtersOpen = docs.querySelector(".document-filter-toggle")?.open || false;
+    documentPreviewController?.abort();
+    const toggle = (id, label, icon, count = null) =>
+      `<button type="button" class="secondary" data-doc-tab="${id}" aria-pressed="${id === documentView}" aria-controls="documents-${id}">
+        ${documentIcon(icon)}<span>${label}</span>${count === null ? "" : `<small>${count}</small>`}</button>`;
+    docs.innerHTML = `<div class="documents-panel">
+      <div class="document-view-switch" role="group" aria-label="Vistas de comprovativos">
+        ${toggle("missing", "Por anexar", "inbox", eligible.length)}
+        ${toggle("archive", "Arquivo", "box", archiveCount)}
+        ${toggle("pdf", "Pesquisar nos PDFs", "search")}
+      </div>
+      <section id="documents-missing" aria-label="Por anexar">
+        <div class="document-controls"><label>Pesquisar pedidos<span class="document-search-input">${documentIcon("search")}
+          <input type="search" name="documentMissingQuery" placeholder="Descrição, conta ou categoria" value="${esc(missingSearch)}"></span></label></div>
+        <div id="documentsPendingList"></div>
+      </section>
+      <section id="documents-archive" aria-label="Arquivo">
+        <div class="document-controls">
+          <div class="document-control-row">
+            <label>Pesquisar no arquivo<span class="document-search-input">${documentIcon("search")}
+              <input name="documentQuery" type="search" value="${esc(documentQuery)}" placeholder="Loja, artigo ou ficheiro"></span></label>
+            <details class="document-filter-toggle" ${filtersOpen ? "open" : ""}><summary></summary>
+              <div class="document-extra-filters">
+                ${field("Ano", "documentYear", documentYear, "text", 'inputmode="numeric" maxlength="4" placeholder="Todos"')}
+                ${field("De", "documentFrom", documentFrom, "date")}
+                ${field("Até", "documentTo", documentTo, "date")}
+                ${field("Valor mín. (€)", "documentMin", documentMin, "number", 'min="0" step="0.01"')}
+                ${field("Valor máx. (€)", "documentMax", documentMax, "number", 'min="0" step="0.01"')}
+                ${select("Tipo", "documentType", [["all", "Todos"], ["pdf", "PDF"], ["image", "Imagem"]], documentType)}
+                ${documentButton("Limpar filtros", "recurring", "life-doc-clear", "")}
+              </div></details>
+            <details class="document-more document-archive-actions"><summary>${documentIcon("more")}Mais ações</summary><div>
+              ${documentButton("Exportar resultados em ZIP", "download", "life-doc-zip", "")}
+            </div></details>
+          </div>
+        </div>
+        <div id="documentResults"></div>
+      </section>
+      <section id="documents-pdf" aria-label="Pesquisar nos PDFs"></section>
+    </div>`;
 
-    const filterGrid=docs.querySelector('.document-filter-grid');
-    const tabs=document.createElement('nav');tabs.className='eq-design-tabs';tabs.setAttribute('aria-label','Estado dos comprovativos');
-    tabs.innerHTML='<button type="button" class="secondary" data-doc-tab="archive">Com movimento</button><button type="button" class="secondary" data-doc-tab="missing">Por anexar</button>';
-    filterGrid.after(tabs);
-    for(const tab of tabs.querySelectorAll('button'))tab.onclick=()=>{
-      documentView=tab.dataset.docTab;
-      const missing=docs.querySelector('.documents-missing'),archive=docs.querySelector('#documentResults .document-library,#documentResults > .empty');
-      if(archive)archive.hidden=documentView==='missing';
-      if(missing){missing.hidden=documentView!=='missing';missing.open=!missing.hidden;}
-      for(const button of tabs.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button===tab));
+    const filters = docs.querySelector(".document-filter-toggle");
+    const highlightFilters = () => {
+      const count = [documentYear, documentFrom, documentTo, documentMin, documentMax, documentType !== "all"].filter(Boolean).length;
+      filters.querySelector("summary").innerHTML = documentIcon("sliders") + "Filtros" + (count ? " (" + count + ")" : "");
     };
-    renderDocumentResults();
-    for(const button of tabs.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.docTab===documentView));
-    if(filterGrid){const queryField=filterGrid.querySelector('[name=documentQuery]').closest('label'),filterToggle=document.createElement('details'),summary=document.createElement('summary'),toolbar=docs.querySelector('.document-toolbar');summary.textContent='Filtros';filterToggle.className='document-filter-toggle';filterToggle.append(summary);const extraFilters=document.createElement('div');extraFilters.className='document-extra-filters';[...filterGrid.children].filter(n=>n!==queryField).forEach(n=>extraFilters.append(n));filterToggle.append(extraFilters);filterGrid.append(filterToggle);if(toolbar)filterGrid.append(toolbar);}
-    if(docs.querySelector('.document-filter-toggle'))docs.querySelector('.document-filter-toggle').open=filtersOpen;
-    const rerenderOnChange = (name, setter, event = "change") => {
-      const el = docs.querySelector(`[name=${name}]`);
-      if (!el) return;
-      el.addEventListener(event, (e) => { setter(e.target.value); renderDocumentResults(); });
-    };
-    rerenderOnChange("documentYear", (v) => (documentYear = v));
-    rerenderOnChange("documentFrom", (v) => (documentFrom = v));
-    rerenderOnChange("documentTo", (v) => (documentTo = v));
-    rerenderOnChange("documentMin", (v) => (documentMin = v));
-    rerenderOnChange("documentMax", (v) => (documentMax = v));
-    rerenderOnChange("documentType", (v) => (documentType = v));
-    const query = docs.querySelector('[name=documentQuery]');
-    if (query) {
-      let timer;
-      query.addEventListener("input", (e) => {
-        documentQuery = e.target.value;
-        clearTimeout(timer);
-        timer = setTimeout(renderDocumentResults, 180);
-      });
+    highlightFilters();
+
+    function showView() {
+      for (const tab of docs.querySelectorAll("[data-doc-tab]")) {
+        const active = tab.dataset.docTab === documentView;
+        tab.setAttribute("aria-pressed", String(active));
+        document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+      }
+      if (documentView === "archive" && !docs.querySelector("#documentResults").hasChildNodes()) renderDocumentResults();
+      if (documentView === "missing" && !docs.querySelector("#documentsPendingList").hasChildNodes()) renderPendingDocuments(eligible);
+      if (documentView === "pdf") window.DossiersUI?.renderPdfSearchPanel();
     }
+    for (const tab of docs.querySelectorAll("[data-doc-tab]")) tab.onclick = () => {
+      if (documentView === tab.dataset.docTab && !narrowDocumentOpen) return;
+      documentView = tab.dataset.docTab;
+      narrowDocumentOpen = false;
+      docs.querySelector(".document-library")?.classList.remove("show-detail");
+      showView();
+    };
+    showView();
+
+    const documentFilters = {
+      documentYear: value => { documentYear = value; },
+      documentFrom: value => { documentFrom = value; },
+      documentTo: value => { documentTo = value; },
+      documentMin: value => { documentMin = value; },
+      documentMax: value => { documentMax = value; },
+      documentType: value => { documentType = value; },
+    };
+    for (const [name, set] of Object.entries(documentFilters)) {
+      docs.querySelector(`[name=${name}]`).onchange = event => {
+        set(event.target.value);
+        narrowDocumentOpen = false;
+        highlightFilters();
+        renderDocumentResults();
+      };
+    }
+    const query = docs.querySelector("[name=documentQuery]");
+    let queryTimer;
+    query.oninput = () => {
+      documentQuery = query.value;
+      narrowDocumentOpen = false;
+      clearTimeout(queryTimer);
+      queryTimer = setTimeout(() => {
+        if (query.isConnected && documentView === "archive") renderDocumentResults();
+      }, 160);
+    };
+    query.onkeydown = event => {
+      if (event.key !== "Enter") return;
+      clearTimeout(queryTimer);
+      renderDocumentResults();
+      docs.querySelector(".document-select")?.focus();
+    };
+    docs.querySelector("[name=documentMissingQuery]").oninput = event => {
+      missingSearch = event.target.value;
+      missingLimit = 30;
+      renderPendingDocuments(eligible);
+    };
   }
   function reportHTML() {
     const r = L.annualReport(data, document.getElementById('reportYear')?.value || month.slice(0, 4)),
@@ -1236,7 +1461,6 @@
       if (r.kind === "Compra Casa") {
         if (!data.casa?.purchases.some(p => String(p.id) === String(r.id)))
           return notice("Esta compra já não existe neste espaço.", true);
-        navigate("casaPurchases");
         return CasaUI.openPurchase(r.id);
       }
       if (!window.UnifiedWorkspaceUI?.openRecord(r.kind, r.id))
@@ -1393,9 +1617,10 @@
       );
     },
     "life-doc-clear": () => {
-      documentYear = documentQuery = documentFrom = documentTo = documentMin = documentMax = "";
-      documentType = "all";
+      resetDocumentFilters();
+      narrowDocumentOpen = false;
       renderDocuments();
+      docs.querySelector(".document-filter-toggle summary")?.focus({preventScroll: true});
     },
     "life-doc-movement": (id) => openMovement(id),
     "life-doc-save": async (id) => {
@@ -1419,10 +1644,7 @@
       download(bytes, attachment.name || "comprovativo", attachment.type || "application/octet-stream");
     },
     "life-doc-zip": () => {
-      const records = L.documents(data, {
-        year: documentYear, query: documentQuery, from: documentFrom, to: documentTo,
-        min: documentMin, max: documentMax, type: documentType,
-      });
+      const records = archiveRecords();
       if (!records.length) return notice("Não há documentos nesta seleção.");
       const files = records.map((t, i) => {
         const encoded = t.attachment.data;
@@ -1565,6 +1787,7 @@
     render,
     flushVisible,
     renderBeneficiaries,
+    beneficiaryNames,
     openDocument,
     reportHTML,
     switchSpace,

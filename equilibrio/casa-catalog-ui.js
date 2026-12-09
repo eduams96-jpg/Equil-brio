@@ -1,21 +1,123 @@
 (function(){
   'use strict';
-  const C=CasaFinance,L=CasaLife;
+  const C=CasaFinance,L=CasaLife,{compareOffers:comparablePrices,storedOfferPackage:storedPackaging,offerComparison}=C;
+  const I=name=>window.InterfaceUI?.icon(name)||'';
   let search='',storeSearch='',catalogStatus='active',catalogPage=0;
+  let catalogSelection='',catalogSelectionSpace='';
+  let catalogLayout='cards',storeFilter='all',storeOrder='name';
+  const catalogWide=matchMedia('(min-width: 1080px)');
   const catalogPageSize = 48;
   const field=(l,n,v='',t='text',a='')=>`<label>${esc(l)}<input name="${esc(n)}" type="${t}" value="${esc(v)}" ${a}></label>`;
   const select=(l,n,items,v='')=>`<label>${esc(l)}<select name="${esc(n)}">${items.map(([id,text])=>`<option value="${esc(id)}" ${String(id)===String(v)?'selected':''}>${esc(text)}</option>`).join('')}</select></label>`;
   const quantityFormat = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 3 });
-  const dayMonthFormat = new Intl.DateTimeFormat('pt-PT', { day: 'numeric', month: 'short' });
   const microEurFormat = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 3, maximumFractionDigits: 4 });
   const qty = n => quantityFormat.format(Number(n));
   const units=C.stockUnits;
+  const inspectedPrices = new WeakMap(), acceptedPrices = new WeakMap();
+  function isContinenteProduct(link) {
+    try { const url=new URL(link);return url.protocol==='https:'&&['www.continente.pt','continente.pt'].includes(url.host)&&/^\/produto\/[a-z\d][a-z\d-]*-\d{5,12}\.html$/i.test(url.pathname); }
+    catch { return false; }
+  }
   function formatUnitPrice(price,packageQty,unit){
-  const [factor,label]=({ml:[1000,'L'],cl:[100,'L'],g:[1000,'kg']})[unit]||[1,unit];
-  const val=price/packageQty*factor;
+  const {per:val,label}=offerComparison({price,packageQty},unit);
   const formatted=val>0&&Math.abs(val)<0.01?microEurFormat.format(val):eur(val);
   return formatted+' / '+esc(label);
  }
+  const packageTotal=(amount,unit)=>qty(amount)+' '+unit;
+  const offerPackageText=(offer,unit)=>storedPackaging(offer,unit)?.spec||(offer?packageTotal(offer.packageQty,unit):'');
+  function packageInputs(row,unit){
+    const countField=row.querySelector('[data-offer-count]'),content=row.querySelector('[data-offer-content]').value.trim();
+    if(!countField.validity.valid)throw Error('Indica um número inteiro de unidades por embalagem.');
+    if(/^(?:\d+\s*[x×])|×/i.test(content))throw Error('Coloca o número de unidades no primeiro campo e o conteúdo de uma só unidade no segundo.');
+    const count=countField.valueAsNumber||1;
+    const size=content||(countField.value&&/^(un|garrafa|lata|frasco|saco|pack|caixa|dose|rolo|par)$/.test(unit)?'1 '+unit:'');
+    if(!size&&countField.value)throw Error('Indica o conteúdo de cada unidade, por exemplo 250 ml.');
+    return size?(count>1?count+' × ':'')+size:'';
+  }
+  function offerFields(index,offer,unit){
+    const pack=offer?C.offerPackageParts(offerPackageText(offer,unit),unit):null;
+    return '<div class="catalog-offer-fields">'+
+      field('N.º de unidades','offerCount_'+index,pack?.count??'','number','data-offer-count min="1" step="1" inputmode="numeric" placeholder="1"')+
+      field('Conteúdo por unidade','offerContent_'+index,pack?packageTotal(pack.amount,pack.unit):'','text','data-offer-content maxlength="55" placeholder="Ex.: 250 ml"')+
+      field('Preço da embalagem (€)','offerPrice_'+index,offer?.price||'','number','data-offer-price min="0" step="0.01" placeholder="Opcional"')+
+      '<div class="catalog-offer-metric"><span>Preço comparável</span><output class="catalog-offer-total" data-offer-unit aria-live="off"></output></div></div>'+
+      '<div class="catalog-offer-stock" data-offer-stock hidden>'+field('Quantidade a acrescentar ao stock','offerStock_'+index,offer?.packageQty??'','number','data-stock-qty min="0.001" step="0.001" disabled')+'</div>'+
+      field('Link na loja','offerUrl_'+index,offer?.url||'','url','data-offer-url placeholder="https://…"')+
+      (window.financasDesktop?.consultContinentePrice?'<button type="button" class="secondary catalog-consult-price" data-consult-price hidden>Consultar preço</button><div class="catalog-price-inspection" data-price-inspection hidden></div>':'');
+  }
+  function readOffer(row,unit){
+    const input=row.querySelector('[data-offer-price]');
+    if(!input.validity.valid)throw Error('Indica um preço válido para a embalagem.');
+    const price=Number(input.value||0);
+    const raw=packageInputs(row,unit);
+    const stock=row.querySelector('[data-stock-qty]');
+    const pack=raw||price>0?C.parseOfferPackage(raw,unit,stock.value===''?undefined:stock.valueAsNumber):{qty:1};
+    const url=row.querySelector('[data-offer-url]').value.trim(),accepted=acceptedPrices.get(row);
+    const confirmPrice=accepted?.url===url&&accepted.price===price&&accepted.count===row.querySelector('[data-offer-count]').value&&accepted.content===row.querySelector('[data-offer-content]').value.trim();
+    return {packageQty:pack.qty,packageSpec:pack.spec,price,url,confirmPrice,comparison:offerComparison({price,packageQty:pack.qty},unit,pack)};
+  }
+  function updatePriceControls(row) {
+    const button=row.querySelector('[data-consult-price]');if(!button)return;
+    const url=row.querySelector('[data-offer-url]').value.trim();
+    button.hidden=!isContinenteProduct(url);
+    const review=row.querySelector('[data-price-inspection]');
+    if(review.dataset.link!==url){review.hidden=true;review.replaceChildren();inspectedPrices.delete(row);}
+  }
+  async function handlePriceAction(event, refresh) {
+    const button=event.target.closest('[data-consult-price],[data-apply-observed-price]');
+    if(!button)return;
+    const row=button.closest('[data-catalog-offer],#catalogSingleOffer');
+    const url=row.querySelector('[data-offer-url]').value.trim(),review=row.querySelector('[data-price-inspection]');
+    if(button.hasAttribute('data-apply-observed-price')){
+      const observed=inspectedPrices.get(row);
+      if(!observed||observed.link!==url)return;
+      const count=row.querySelector('[data-offer-count]'),content=row.querySelector('[data-offer-content]');
+      if(observed.packaging){
+        try{
+          const parts=C.offerPackageParts(observed.packaging);
+          count.value=parts.count;
+          content.value=packageTotal(parts.amount,parts.unit);
+        }catch{}
+      }
+      row.querySelector('[data-offer-price]').value=observed.price.toFixed(2);
+      const store=row.querySelector('[data-offer-store]');if(store&&!store.value.trim())store.value='Continente';
+      acceptedPrices.set(row,{url,price:observed.price,count:count.value,content:content.value.trim()});
+      review.textContent='Preço colocado no formulário. Guarda para o confirmar no catálogo.';
+      refresh();
+      return;
+    }
+    button.disabled=true;button.textContent='A consultar…';review.hidden=false;review.dataset.link=url;
+    review.textContent='A consultar a ficha do Continente…';
+    try{
+      const observed=await window.financasDesktop.consultContinentePrice(url);
+      if(!review.isConnected||row.querySelector('[data-offer-url]').value.trim()!==url)return;
+      inspectedPrices.set(row,{...observed,link:url});
+      const details=[observed.packaging?'Embalagem: '+observed.packaging:'Embalagem por confirmar','Consulta: '+dateLabel(observed.observedOn)];
+      if(observed.recommended!==null)details.push('PVPR: '+eur(observed.recommended));
+      if(observed.deposit!==null)details.push('Depósito reembolsável: '+eur(observed.deposit));
+      review.innerHTML=`<strong>${esc(observed.name)} · ${eur(observed.price)}</strong><p>${details.map(esc).join(' · ')}</p><button type="button" class="secondary" data-apply-observed-price>Usar este preço</button>`;
+    }catch(error){
+      if(review.isConnected&&row.querySelector('[data-offer-url]').value.trim()===url)review.textContent=String(error.message||error).replace(/^Error invoking remote method '[^']+': Error: /,'');
+    }finally{button.disabled=false;button.textContent='Consultar preço';}
+  }
+  function previewOffer(row,unit){
+    const output=row.querySelector('[data-offer-unit]');
+    const stock=row.querySelector('[data-offer-stock]'),stockInput=stock.querySelector('input');
+    output.textContent='—';row.classList.remove('has-best-price');stock.hidden=true;stockInput.disabled=true;
+    updatePriceControls(row);
+    try{
+      const spec=packageInputs(row,unit);
+      if(!spec)return null;
+      const parsed=C.parseOfferPackage(spec,unit);
+      if(parsed.comparisonUnit){stock.hidden=false;stockInput.disabled=false;stockInput.placeholder=packageTotal(parsed.qty,unit);}
+      const offer=readOffer(row,unit),{amount,basis}=offer.comparison;
+      const total=document.createElement('span');total.textContent=packageTotal(amount,basis)+' no total'+(parsed.comparisonUnit?' · '+packageTotal(offer.packageQty,unit)+' no stock':'');
+      const comparable=document.createElement('strong');
+      comparable.innerHTML=offer.price>0?formatUnitPrice(offer.price,amount,basis):'Preço em falta';
+      output.replaceChildren(total,comparable);
+      return offer.price>0?offer.comparison:null;
+    }catch(error){output.textContent=error.message;return null;}
+  }
 
 
   function parseHtmlOrTextRows(htmlText,plainText){
@@ -247,33 +349,81 @@
   function productForm(id){
     const c=C.state(data),p=c.catalog.find(p=>p.id===id),stores=c.stores.filter(s=>!s.archived);
     const storeOptions='<datalist id="casaStoreOptions">'+stores.map(s=>`<option value="${esc(s.name)}">`).join('')+'</datalist>';
-    const offerRow=(index,storeName='',packageQty=1,price='',url='',explicit=false)=>`<div class="product-offer-row" data-product-offer="${index}" data-explicit="${explicit?'true':'false'}">${field('Supermercado','offerStore_'+index,storeName,'text','list="casaStoreOptions" data-offer-store placeholder="Continente, Mercadona, Pingo Doce…"')}${field('Quantidade da embalagem','offerQty_'+index,packageQty,'number','min="0.001" step="0.001" data-offer-qty')}${field('Preço da embalagem (€; opcional)','offerPrice_'+index,price===0?'':price,'number','min="0" step="0.01" data-offer-price placeholder="Vazio = avisar falta de preço"')}<label class="product-offer-link">Link neste supermercado (opcional)<input name="offerUrl_${index}" type="url" value="${esc(url)}" data-offer-url placeholder="https://..."></label><output data-offer-unit></output><button type="button" class="secondary" data-remove-offer>Remover</button></div>`;
+    const offerRow=(index,storeName='',offer)=>`<fieldset class="catalog-offer" data-catalog-offer><legend>${I('store')}Supermercado</legend>
+      <div class="catalog-offer-head">${field('Loja','offerStore_'+index,storeName,'text','list="casaStoreOptions" data-offer-store maxlength="160" placeholder="Escolhe ou escreve o nome"')}
+      <button type="button" class="secondary" data-remove-offer>Remover</button></div>${offerFields(index,offer,p?.unit||'un')}</fieldset>`;
     const legacyLink=p?.url?`<div class="product-legacy-link"><p>Link geral anterior: <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)}</a></p><label class="checkbox"><input type="checkbox" name="clearProductUrl"> Remover link geral antigo</label></div>`:'';
-    form(p?'Editar produto':'Novo produto','<div class="casa-product-form"><section class="product-identity"><h3>Produto</h3>'+field('Nome','productName',p?.name||'','text','required')+'<details class="catalog-options"><summary>Marca, código e link geral</summary>'+field('Marca (opcional)','productBrand',p?.brand||'')+field('Código de barras (opcional)','productBarcode',p?.barcode||'','text','inputmode="numeric" maxlength="32"')+legacyLink+'</details>'+select('Unidade de stock e comparação','productUnit',units,p?.unit||'un')+'</section><section class="product-offers-section"><div class="product-offers-head"><div><h3>Preços e links por supermercado</h3><p class="muted">Podes indicar apenas o supermercado e deixar o preço vazio (0,00 €) — o programa guardará o supermercado com um aviso que falta colocar o preço.</p></div><button type="button" class="secondary" id="addProductOffer">+ Supermercado</button></div>'+storeOptions+'<div id="productOffersRows"></div></section></div>',v=>{
-      const offerRows=[...document.querySelectorAll('#productOffersRows .product-offer-row')];for(const row of offerRows){const storeVal=row.querySelector('[data-offer-store]').value.trim(),priceVal=row.querySelector('[data-offer-price]').value.trim(),urlVal=row.querySelector('[data-offer-url]').value.trim();const filled=row.dataset.explicit==='true'||storeVal||priceVal||urlVal;if(filled&&(!storeVal||!(Number(row.querySelector('[data-offer-qty]').value)>0)||priceVal!==''&&Number(priceVal)<0))throw Error('Indica o nome do supermercado e uma quantidade válida (o preço pode ficar vazio se ainda não o souberes).');}
-      const offers=offerRows.map(row=>({
-        storeName:row.querySelector('[data-offer-store]').value.trim(),
-        packageQty:Number(row.querySelector('[data-offer-qty]').value||1),
-        price:row.querySelector('[data-offer-price]').value.trim()===''?0:Number(row.querySelector('[data-offer-price]').value),
-        url:row.querySelector('[data-offer-url]').value.trim()
-      })).filter(r=>r.storeName);
-      return commit(()=>C.saveProductOffers(data,{id,name:v.get('productName'),category:'',unit:v.get('productUnit'),brand:v.get('productBrand'),url:v.get('clearProductUrl')?'':p?.url,barcode:v.get('productBarcode'),notes:p?.notes||'',archived:p?.archived||false},offers,{replaceActiveOffers:true}),'Produto guardado.');
-    },'Guardar ou editar produtos, preços e links atualiza apenas o catálogo da Casa; não cria movimentos financeiros.');
+    form(p?'Editar produto':'Novo produto',`<div class="catalog-product-editor">
+      <section><h3>${I('box')}Dados do produto</h3><div class="catalog-product-fields">
+      ${field('Nome','productName',p?.name||'','text','required maxlength="160"')}
+      ${select('Unidade de stock','productUnit',units,p?.unit||'un')}
+      ${field('Marca','productBrand',p?.brand||'')}
+      ${field('Código de barras','productBarcode',p?.barcode||'','text','inputmode="numeric" maxlength="32"')}
+      </div>${legacyLink}</section>
+      <section><div class="catalog-offers-heading"><h3>${I('tag')}Preços e links por supermercado</h3>
+      <button type="button" class="secondary" id="addProductOffer">${I('plus')}Adicionar supermercado</button></div>
+      ${storeOptions}<div id="productOffersRows"></div></section></div>`,v=>{
+      const unit=v.get('productUnit'),offers=[];
+      for(const row of document.querySelectorAll('#productOffersRows [data-catalog-offer]')){
+        const storeName=row.querySelector('[data-offer-store]').value.trim();
+        if(!storeName){
+          if([...row.querySelectorAll('input')].some(input=>input.value.trim()))throw Error('Indica o supermercado para essa embalagem.');
+          continue;
+        }
+        offers.push({...readOffer(row,unit),storeName});
+      }
+      return commit(()=>C.saveProductOffers(data,{id,name:v.get('productName'),category:p?.category||'',unit,brand:v.get('productBrand'),url:v.get('clearProductUrl')?'':p?.url,barcode:v.get('productBarcode'),notes:p?.notes||'',archived:p?.archived||false},offers,{replaceActiveOffers:true}),'Produto guardado.');
+    });
     const offersHost=$('#productOffersRows'),unitSelect=$('[name=productUnit]');
-    const updateUnits=()=>{const unit=unitSelect.value;offersHost.querySelectorAll('[data-product-offer]').forEach(row=>{const storeName=row.querySelector('[data-offer-store]').value.trim(),q=Number(row.querySelector('[data-offer-qty]').value),rawPr=row.querySelector('[data-offer-price]').value.trim(),pr=rawPr===''?0:Number(rawPr),out=row.querySelector('[data-offer-unit]');if(q>0&&pr>0){out.innerHTML=formatUnitPrice(pr,q,unit);}else if(storeName){out.innerHTML='<span class="offer-missing-price-badge">⚠ Falta colocar preço</span>';}else{out.textContent='Opcional: escolhe a loja (preço pode ficar para depois)';}});};
-    const bindOffers=()=>{offersHost.querySelectorAll('input').forEach(i=>i.oninput=updateUnits);offersHost.querySelectorAll('[data-remove-offer]').forEach(b=>b.onclick=()=>{b.closest('[data-product-offer]').remove();updateUnits();});updateUnits();};
-    let count=0;for(const [storeId,offer] of Object.entries(p?.offers||{})){const store=c.stores.find(s=>s.id===storeId);if(store&&!store.archived)offersHost.insertAdjacentHTML('beforeend',offerRow(count++,store.name,offer.packageQty,offer.price,offer.url||'',true));}
-    if(!count)offersHost.insertAdjacentHTML('beforeend',offerRow(count++,'',1,'','',false));
-    $('#addProductOffer').onclick=()=>{offersHost.insertAdjacentHTML('beforeend',offerRow(count++,'',1,'','',true));bindOffers();};
-    unitSelect.onchange=updateUnits;bindOffers();
+    const updateUnits=()=>{
+      const priced=[];
+      for(const row of offersHost.querySelectorAll('[data-catalog-offer]')){
+        const comparison=previewOffer(row,unitSelect.value);
+        if(comparison&&row.querySelector('[data-offer-store]').value.trim())priced.push({row,...comparison});
+      }
+      if(priced.some(offer=>offer.label!==priced[0].label))return;
+      const best=Math.min(...priced.map(offer=>offer.per));
+      if(priced.some(offer=>offer.per-best>1e-9))for(const offer of priced){
+        if(Math.abs(offer.per-best)>1e-9)continue;
+        offer.row.classList.add('has-best-price');
+        const badge=document.createElement('small');badge.className='catalog-price-best';badge.textContent='Melhor preço por unidade';
+        offer.row.querySelector('[data-offer-unit]').append(badge);
+      }
+    };
+    let count=0;
+    for(const [storeId,offer] of Object.entries(p?.offers||{})){
+      const store=stores.find(s=>s.id===storeId);
+      if(store)offersHost.insertAdjacentHTML('beforeend',offerRow(count++,store.name,offer));
+    }
+    if(!count)offersHost.insertAdjacentHTML('beforeend',offerRow(count++));
+    $('#addProductOffer').onclick=()=>{
+      offersHost.insertAdjacentHTML('beforeend',offerRow(count++));
+      offersHost.lastElementChild.querySelector('[data-offer-store]').focus();
+    };
+    offersHost.oninput=updateUnits;
+    offersHost.onclick=event=>{
+      const remove=event.target.closest('[data-remove-offer]');
+      if(remove){remove.closest('[data-catalog-offer]').remove();$('#addProductOffer').focus();updateUnits();}
+      else handlePriceAction(event,updateUnits);
+    };
+    unitSelect.onchange=updateUnits;updateUnits();
   }
-  function offerForm(productId){
+  function offerForm(productId,storeId,consult=false){
     const c=C.state(data),p=c.catalog.find(p=>p.id===productId),stores=c.stores.filter(s=>!s.archived);
     if(!p)return;
     if(!stores.length)return storeForm();
-    const first=stores[0].id,current=p.offers[first];
-    form('Preço · '+esc(p.name),select('Supermercado','offerStore',stores.map(s=>[s.id,s.name]),first)+field(`Quantidade por embalagem (${esc(p.unit)})`,'packageQty',current?.packageQty||1,'number','required min="0.001" step="0.001"')+field('Preço da embalagem (€; 0 ou vazio se faltar)','packagePrice',current?.price||'','number','min="0" step="0.01" placeholder="Deixa vazio se ainda não tiveres o preço"')+field('Link neste supermercado (opcional)','offerUrl',current?.url||p.url||'','url','placeholder="https://..."'),v=>commit(()=>C.setOffer(data,productId,v.get('offerStore'),{packageQty:Number(v.get('packageQty')),price:v.get('packagePrice')===''?0:Number(v.get('packagePrice')),url:v.get('offerUrl')}),'Supermercado e preço atualizados.'));
-    $('[name=offerStore]').onchange=e=>{const o=p.offers[e.target.value];$('[name=packageQty]').value=o?.packageQty||1;$('[name=packagePrice]').value=o?.price>0?o.price:'';$('[name=offerUrl]').value=o?.url||'';};
+    const first=stores.find(s=>s.id===storeId)?.id||stores[0].id;
+    form('Preço · '+esc(p.name),select('Supermercado','offerStore',stores.map(s=>[s.id,s.name]),first)+
+      '<div id="catalogSingleOffer" class="catalog-offer">'+offerFields('single',p.offers[first],p.unit)+'</div>',v=>{
+      const offer=readOffer($('#catalogSingleOffer'),p.unit);
+      return commit(()=>C.setOffer(data,productId,v.get('offerStore'),offer),'Supermercado e preço atualizados.');
+    });
+    const editor=$('#catalogSingleOffer'),update=()=>previewOffer(editor,p.unit);
+    editor.oninput=update;
+    editor.onclick=event=>handlePriceAction(event,update);
+    $('[name=offerStore]').onchange=e=>{inspectedPrices.delete(editor);acceptedPrices.delete(editor);editor.innerHTML=offerFields('single',p.offers[e.target.value],p.unit);update();};
+    update();
+    if(consult)editor.querySelector('[data-consult-price]:not([hidden])')?.click();
   }
   function storeForm(id){
     const s=C.state(data).stores.find(s=>s.id===id);
@@ -308,7 +458,7 @@
       const byStore=new Map();for(const id of ids){const row=C.state(data).shopping.find(s=>s.id===id);if(!byStore.has(row.storeId))byStore.set(row.storeId,[]);byStore.get(row.storeId).push(id);}
       const summary=groups.map(g=>'<section class="casa-checkout-group"><h3>'+esc(g.store)+'</h3>'+g.items.map((i,n)=>{const key=ids.indexOf(byStore.get(g.storeId)[n]);return '<div class="casa-checkout-line"><strong>'+esc(i.name)+'</strong><small>'+qty(i.packageQty)+' '+esc(i.unit)+' por embalagem</small>'+field('Embalagens compradas','checkoutQty'+key,i.packages,'number','required min="1" step="1"')+field('Preço final por embalagem (€)','checkoutPrice'+key,i.price,'number','required min="0.01" step="0.01"')+'</div>';}).join('')+field('Desconto adicional do talão (€)','checkoutDiscount'+groups.indexOf(g),0,'number','required min="0" step="0.01"')+'</section>').join('');
       const values=()=>({adjustments:Object.fromEntries(ids.map((id,i)=>[id,{packages:Number($('[name=checkoutQty'+i+']').value),price:Number($('[name=checkoutPrice'+i+']').value)}])),discounts:Object.fromEntries(groups.map((g,i)=>[g.storeId,Number($('[name=checkoutDiscount'+i+']').value)]))});
-      form('Concluir compras',summary+'<p id="casaCheckoutTotal" role="status" aria-live="polite"></p>'+field('Data','checkoutDate',Finance.today(),'date',`required max="${Finance.today()}"`),v=>commit(()=>C.checkout(data,{ids,expected,batchId,...values(),date:v.get('checkoutDate')}),'Compras concluídas: talões e stock guardados.'),'Confirma o preço final por embalagem, já com promoções do artigo. Usa o desconto do talão apenas para descontos adicionais. Os preços do catálogo ficam preservados.','Confirmar compras');
+      form('Concluir compras',summary+'<p id="casaCheckoutTotal" role="status" aria-live="polite"></p>'+field('Data','checkoutDate',Finance.today(),'date',`required max="${Finance.today()}"`),v=>commit(()=>C.checkout(data,{ids,expected,batchId,...values(),date:v.get('checkoutDate')}),'Compras concluídas: talões e stock guardados.'),'Confirma o preço final por embalagem. Regista no desconto do talão apenas reduções adicionais aplicadas nesta compra. O saldo e os cupões para usar mais tarde ficam fora do valor pago.','Confirmar compras');
       const total=()=>{try{const v=values(),actual=C.quote(data,ids,v.adjustments);let sum=0;const lines=actual.map(g=>{const discount=v.discounts[g.storeId];if(!Number.isFinite(discount)||discount<0||Finance.money(discount)!==discount||discount>g.total)throw Error('Confirma o desconto de cada talão.');const n=Finance.money(g.total-discount);sum=Finance.money(sum+n);return esc(g.store)+': '+eur(n);});$('#casaCheckoutTotal').innerHTML=lines.join('<br>')+'<br><strong>Total: '+eur(sum)+'</strong>';}catch(e){$('#casaCheckoutTotal').textContent=e.message;}};
       document.querySelectorAll('#modalContent input[type=number]').forEach(input=>input.addEventListener('input',total));total();
     }catch(e){notice(e.message,true);}
@@ -316,13 +466,23 @@
   function openProductDetail(productId){
     const c=C.state(data),p=c.catalog.find(p=>p.id===productId);if(!p)return;
     const prices=L.prices(data,p.id),missingOffers=L.missingPriceOffers?.(data,p.id)||[],stock=L.available(c,p.id);
-    const linkRow=(label,url)=>url?`<p class="casa-product-link"><span>${label}: <code>${esc(url)}</code></span> <button type="button" class="secondary" data-open-product-url="${esc(url)}">Abrir link ↗</button></p>`:'';
-    const missingHtml=missingOffers.length?`<div class="offer-missing-price-box"><strong>⚠ Falta colocar preço em:</strong><ul>${missingOffers.map(o=>{const store=c.stores.find(s=>s.id===o.storeId);return `<li><b>${esc(store?.name||o.storeName)}</b> (${qty(o.packageQty)} ${esc(p.unit)}) ${o.url?`<button type="button" class="secondary" data-open-product-url="${esc(o.url)}">Abrir link da marca ↗</button>`:''} <button type="button" class="secondary" data-edit-missing-offer="${esc(p.id)}">Colocar preço</button></li>`;}).join('')}</ul></div>`:'';
-    const offers=prices.length?'<div class="casa-offers">'+prices.map((o,idx)=>{const store=c.stores.find(s=>s.id===o.storeId);return `<div><span>${idx===0?'<b>Mais barato</b> · ':''}${esc(store?.name||o.storeId)}: ${qty(o.packageQty)} ${esc(p.unit)} por ${eur(o.price)} (${formatUnitPrice(o.price,o.packageQty,p.unit)})</span>${o.url?`<p class="casa-offer-url"><code>${esc(o.url)}</code> <button type="button" class="secondary" data-open-product-url="${esc(o.url)}">Abrir link ↗</button></p>`:''}</div>`;}).join('')+'</div>':(!missingOffers.length?'<p class="offer-missing-price-badge">⚠ Sem preços ou supermercados configurados.</p>':'');
-    const content='<div class="casa-product-detail"><p>'+(p.brand?'Marca: <b>'+esc(p.brand)+'</b>':'Sem marca indicada')+'</p><p>'+esc(p.notes||'')+'</p><p>Em casa: <b>'+qty(stock)+' '+esc(p.unit)+'</b></p>'+(prices.every(o=>!o.url)?linkRow('Link geral',p.url):'')+missingHtml+offers+'</div>';
-    form(esc(p.name),content,()=>{productForm(p.id);},'Consulta rápida do produto. Podes abrir os links de supermercado ou editar os dados.','Editar produto');
-    $('#modalContent').querySelectorAll('[data-open-product-url]').forEach(b=>b.onclick=()=>openExternalProductUrl(b.dataset.openProductUrl));
-    $('#modalContent').querySelectorAll('[data-edit-missing-offer]').forEach(b=>b.onclick=()=>offerForm(b.dataset.editMissingOffer));
+    form(esc(p.name),productDetails(c,p,prices,missingOffers,stock),()=>{productForm(p.id);},'','Editar produto');
+  }
+  function productDetails(c,p,prices,missingOffers,stock,inline=false){
+    const compared=comparablePrices(prices,p.unit),offers=[...compared.offers,...missingOffers];
+    const rows=offers.map(o=>{
+      const store=c.stores.find(s=>s.id===o.storeId)?.name||o.storeId,priced=o.price>0;
+      const best=priced&&compared.best&&Math.abs(o.comparison.per-compared.best.comparison.per)<1e-9&&compared.offers.some(other=>other.comparison.per-o.comparison.per>1e-9);
+      const packaging=storedPackaging(o,p.unit),total=packageTotal(packaging?.comparisonQty||o.packageQty,packaging?.comparisonUnit||p.unit);
+      const pack=packaging?.spec||total;
+      const canConsult=window.financasDesktop?.consultContinentePrice&&isContinenteProduct(o.url);
+      return `<li class="catalog-comparison-row${best?' is-best':''}"><div><strong>${esc(store)}${best?' <small class="catalog-price-best">Melhor preço unitário</small>':''}</strong><small>${esc(pack)}${pack!==total?' · '+esc(total)+' no total':''}</small></div>
+        <div><small>${priced?eur(o.price)+' por embalagem':'Preço em falta'}</small><strong>${priced?formatUnitPrice(o.price,o.comparison.amount,o.comparison.basis):'—'}</strong>${priced&&Finance.validDate(o.date)?'<small>Confirmado em '+dateLabel(o.date)+'</small>':''}</div>
+        ${inline?'':`<div class="catalog-comparison-actions">${canConsult?`<button type="button" class="secondary" data-product-offer="${esc(p.id)}" data-offer-store-id="${esc(o.storeId)}" data-consult-saved-price>Consultar preço</button>`:''}${o.url?`<button type="button" class="secondary" data-product-url="${esc(o.url)}">Abrir loja</button>`:''}<button type="button" class="secondary" data-product-offer="${esc(p.id)}" data-offer-store-id="${esc(o.storeId)}" aria-label="Editar preço em ${esc(store)}">Editar preço</button></div>`}</li>`;
+    }).join('');
+    return `<div class="catalog-product-detail"><p>${[p.brand,'Em casa: '+packageTotal(stock,p.unit)].filter(Boolean).map(esc).join(' · ')}</p>${p.notes?'<p>'+esc(p.notes)+'</p>':''}
+      <h3>Preços por supermercado</h3>${prices.length&&!compared.best?'<p>Usa medidas do mesmo tipo para comparar os preços das lojas.</p>':''}${rows?'<ul class="catalog-comparison">'+rows+'</ul>':'<p>Ainda não há supermercados associados.</p>'}
+      ${!inline&&p.url&&offers.every(o=>!o.url)?`<button type="button" class="secondary" data-product-url="${esc(p.url)}">Abrir link do produto</button>`:''}</div>`;
   }
   function openExternalProductUrl(raw){
     let url;try{url=C.productUrl(raw);}catch(e){return notice(e.message,true);}
@@ -332,7 +492,7 @@
   const hue=s=>{let h=0;for(const ch of String(s||''))h=(h*31+ch.charCodeAt(0))%360;return h;};
   const avatar=(name,cls='cat-avatar')=>`<span class="${cls}" style="--h:${hue(name)}" aria-hidden="true">${esc(String(name||'?').trim().charAt(0).toUpperCase()||'?')}</span>`;
   const daysAgo=date=>date&&Finance.validDate(date)?Math.round((Date.parse(Finance.today())-Date.parse(date))/86400000):null;
-  const STALE=60;
+  const STALE=90;
   let catalogSort='name',catalogStore='';
   const pricesRunning=new Set();
   const priceSource='https://prices.openfoodfacts.org';
@@ -342,7 +502,7 @@
     ['Pingo Doce','https://www.pingodoce.pt/folhetos/'],
   ];
   // Observations are ISO dates; show them in Portuguese format.
-  const ptDate=value=>/^d{4}-d{2}-d{2}$/.test(String(value||''))?String(value).split('-').reverse().join('/'):String(value||'');
+  const ptDate=value=>Finance.validDate(value)?dateLabel(value):String(value||'');
   function priceCheckMessage(results){
     const errors=results.filter(r=>r.status==='error').length,found=results.filter(r=>r.status==='found').length;
     if(errors&&!found&&errors===results.length)return 'Não foi possível contactar o Open Prices. Verifica a ligação e tenta mais tarde.';
@@ -411,18 +571,17 @@
   }
   setInterval(()=>{if(!window.equilibrioStartup?.awaitingChoice&&!$('#modal')?.open)refreshPriceWatch();}, 15*60*1000);
   function productCard(c, p, { prices, missingOffers, stale }) {
-    const best = prices[0], stockNow = L.available(c, p.id);
-    const bestDate = best?.date ? new Date(best.date + 'T12:00') : null;
-    const dateText = bestDate ? (Number.isNaN(bestDate.getTime()) ? '' : dayMonthFormat.format(bestDate)) : '';
-    const storeName=id=>c.stores.find(s=>s.id===id)?.name||id;
-    const others=prices.slice(1).map(o=>{const diff=best.per>0?Math.round((o.per/best.per-1)*100):0;return `<li><span>${esc(storeName(o.storeId))}</span><b>${eur(o.price)}</b><small class="${diff>0?'is-more':''}">${diff>0?'+'+diff+'%':'igual'}</small>${o.url?`<button type="button" class="cat-link" data-product-url="${esc(o.url)}" title="Abrir na loja" aria-label="Abrir ${esc(storeName(o.storeId))}">↗</button>`:'<span></span>'}</li>`;}).join('')+missingOffers.map(o=>`<li class="is-missing"><span>${esc(o.storeName)}</span><b>—</b><small>sem preço</small><button type="button" class="cat-link" data-product-offer="${esc(p.id)}" title="Colocar preço" aria-label="Colocar preço em ${esc(o.storeName)}">+</button></li>`).join('');
+    const {best}=comparablePrices(prices,p.unit),stockNow=L.available(c,p.id);
+    const storeName=best&&(c.stores.find(s=>s.id===best.storeId)?.name||best.storeId);
+    const stores=prices.length+missingOffers.length;
     const flags=(p.archived?'<span class="cat-flag">Arquivado</span>':'')+(missingOffers.length||!prices.length?'<span class="cat-flag is-warn">Falta preço</span>':'')+(stale&&prices.length?`<span class="cat-flag is-old" title="Preços sem data ou com mais de ${STALE} dias">${stale} antigo${stale===1?'':'s'}</span>`:'');
-    return `<article class="cat-card${p.archived?' is-archived':''}"><header>${avatar(p.name)}<div class="cat-card-title"><button type="button" class="product-title-button" data-product-detail="${esc(p.id)}" aria-label="Abrir ficha de ${esc(p.name)}">${esc(p.name)}</button><small>${[p.brand,'por '+p.unit].filter(Boolean).map(esc).join(' · ')}</small></div><div class="cat-flags">${flags}</div></header>`+
-      (best?`<div class="cat-best"><div><span>Melhor preço · ${esc(storeName(best.storeId))}</span><strong>${formatUnitPrice(best.price,best.packageQty,p.unit)}</strong><small>${eur(best.price)} por ${qty(best.packageQty)} ${esc(p.unit)}${dateText?' · '+esc(dateText):''}</small></div>${best.url?`<button type="button" class="cat-link is-big" data-product-url="${esc(best.url)}" title="Abrir na loja" aria-label="Abrir na loja">↗</button>`:''}</div>`:`<button type="button" class="cat-best is-empty" data-product-offer="${esc(p.id)}"><span>Sem preços</span><strong>+ Colocar preço</strong></button>`)+
-      (others?`<ul class="cat-others">${others}</ul>`:'')+
-      `<footer><span class="cat-stock${stockNow>0?' has-stock':''}">${stockNow>0?'Em casa: '+qty(stockNow)+' '+esc(p.unit):'Sem stock'}</span><div class="cat-actions"><button type="button" class="secondary" data-product-offer="${esc(p.id)}">Preço</button><button type="button" class="secondary" data-product-edit="${esc(p.id)}">Editar</button><details class="cat-more"><summary aria-label="Mais ações">•••</summary><div><button type="button" class="secondary" data-product-policy="${esc(p.id)}">Reposição</button>${p.url&&prices.every(o=>!o.url)?`<button type="button" class="secondary" data-product-url="${esc(p.url)}">Abrir link</button>`:''}<button type="button" class="secondary" data-product-archive="${esc(p.id)}">${p.archived?'Reativar':'Arquivar'}</button><button type="button" class="secondary danger" data-product-remove="${esc(p.id)}">Eliminar</button></div></details></div></footer></article>`;
+    const bestPrice=best?`<div class="catalog-row-price"><span><strong>${formatUnitPrice(best.price,best.comparison.amount,best.comparison.basis)}</strong> · ${esc(storeName)}</span><small>${eur(best.price)} por ${esc(offerPackageText(best,p.unit))}</small></div>`:`<div class="catalog-row-price"><small>${prices.length?'Medidas diferentes':'Sem preços registados'}</small></div>`;
+    return `<article class="cat-card catalog-list-row${p.archived?' is-archived':''}"><header><div class="catalog-product-identity"><span class="catalog-product-mark">${I(['L','ml'].includes(p.unit)?'drop':'box')}</span><div class="cat-card-title"><button type="button" class="product-title-button" data-product-detail="${esc(p.id)}" aria-label="Abrir ficha de ${esc(p.name)}">${esc(p.name)}</button>${p.brand?'<small>'+esc(p.brand)+'</small>':''}</div></div><div class="cat-flags">${flags}</div></header>
+      ${bestPrice}<span class="catalog-row-stock">${I('box')}<span>${stockNow>0?esc(packageTotal(stockNow,p.unit)):'Sem stock'}</span></span>
+      <div class="cat-actions"><button type="button" class="secondary" data-product-edit="${esc(p.id)}">${I('edit')}Editar</button><details class="cat-more"><summary aria-label="Mais ações de ${esc(p.name)}">${I('more')}</summary><div><button type="button" class="secondary" data-product-compare="${esc(p.id)}">${stores>1?'Comparar '+stores+' lojas':'Ver preços'}</button><button type="button" class="secondary" data-product-offer="${esc(p.id)}">Registar preço</button><button type="button" class="secondary" data-product-policy="${esc(p.id)}">Reposição</button><button type="button" class="secondary" data-product-archive="${esc(p.id)}">${p.archived?'Reativar':'Arquivar'}</button><button type="button" class="secondary danger" data-product-remove="${esc(p.id)}">Eliminar</button></div></details></div></article>`;
   }
   function renderProducts(c){
+    if(catalogSelectionSpace!==key){catalogSelection='';catalogSelectionSpace=key;}
     const priceInfo = new Map(c.catalog.map(p => {
       const prices = L.prices(data, p.id);
       const missingOffers = L.missingPriceOffers(data, p.id);
@@ -441,19 +600,32 @@
     const candidates = c.catalog.filter(p => {
       if (catalogStatus !== 'all' && (catalogStatus === 'archived') !== !!p.archived) return false;
       if (catalogStore === '__missing') return priceInfo.get(p.id).missing;
+      if (catalogStore === '__old') return priceInfo.get(p.id).stale>0;
       return !catalogStore || p.offers?.[catalogStore];
     }).sort(sort[catalogSort] || byName).map(product => ({
       product,
       terms: [product.name, product.brand, product.barcode].map(value => String(value || '').toLocaleLowerCase('pt')),
     }));
-    const active=c.catalog.filter(p=>!p.archived),missingCount=active.filter(p=>priceInfo.get(p.id).missing).length,oldCount=active.filter(p=>priceInfo.get(p.id).oldest>STALE).length,offersCount=active.reduce((n,p)=>n+priceInfo.get(p.id).prices.length,0);
+    const active=c.catalog.filter(p=>!p.archived),missingCount=active.filter(p=>priceInfo.get(p.id).missing).length,oldCount=active.filter(p=>priceInfo.get(p.id).oldest>STALE).length;
     const legacyCategories=c.catalog.filter(p=>p.category||p.storeCategories&&Object.keys(p.storeCategories).length).length;
-    const kpi=(label,value,note,tone='',act='')=>`<${act?'button type="button" '+act:'article'} class="cat-kpi ${tone}"><span>${label}</span><strong>${value}</strong><small>${note}</small></${act?'button':'article'}>`;
-    $('#casaProducts').innerHTML=`<div class="section-head cat-head"><div><h2>Produtos</h2><p>Os produtos que compras, com embalagens, preços e links em cada loja.</p></div><div class="casa-actions"><button type="button" class="secondary" data-casa-catalog="price-watch">Preços desta semana</button><button type="button" class="primary" data-casa-catalog="new-product">+ Novo produto</button></div></div>`+
-      `<details class="catalog-overview"><summary>Estado dos preços e do catálogo</summary><div class="cat-kpis">${kpi('Produtos ativos',active.length,c.catalog.length-active.length?(c.catalog.length-active.length)+' arquivados':'nenhum arquivado')}${kpi('Preços registados',offersCount,'em '+c.stores.filter(s=>!s.archived).length+' lojas')}${kpi('Com preço em falta',missingCount,missingCount?'Ver quais →':'tudo preenchido',missingCount?'is-warn':'is-ok',missingCount?'data-cat-quick="missing"':'')}${kpi('Preços antigos',oldCount,'sem data ou com mais de '+STALE+' dias',oldCount?'is-old':'is-ok',oldCount?'data-cat-quick="old"':'')}</div></details>`+
-      (legacyCategories?`<div class="casa-legacy-categories"><span>${legacyCategories} produto(s) ainda têm a categoria antiga guardada.</span><button type="button" class="secondary" data-casa-catalog="clear-categories">Retirar categorias</button></div>`:'')+
-      `<div class="cat-toolbar"><label class="cat-search"><span aria-hidden="true">⌕</span><input id="casaProductSearch" type="search" placeholder="Pesquisar produto, marca ou código…" value="${esc(search)}"></label><div class="cat-seg" role="group" aria-label="Estado dos produtos">${[['active','Ativos'],['archived','Arquivados'],['all','Todos']].map(([id,label])=>`<button type="button" class="${catalogStatus===id?'active':''}" data-catalog-status="${id}" aria-pressed="${catalogStatus===id}">${label} <small>${id==='all'?c.catalog.length:c.catalog.filter(p=>!!p.archived===(id==='archived')).length}</small></button>`).join('')}</div><select id="casaCatalogStore" aria-label="Filtrar por loja"><option value="">Todas as lojas</option><option value="__missing" ${catalogStore==='__missing'?'selected':''}>Só com preço em falta</option>${c.stores.filter(s=>!s.archived).map(s=>`<option value="${esc(s.id)}" ${catalogStore===s.id?'selected':''}>Com preço no ${esc(s.name)}</option>`).join('')}</select><select id="casaCatalogSort" aria-label="Ordenar">${[['name','Nome (A–Z)'],['stores','Mais lojas primeiro'],['missing','Preço em falta primeiro'],['old','Preço mais antigo primeiro']].map(([id,l])=>`<option value="${id}" ${catalogSort===id?'selected':''}>${l}</option>`).join('')}</select><span class="cat-count"></span></div><div id="casaCatalogCardPages" class="cat-toolbar" role="group" aria-label="Páginas de produtos" hidden><button type="button" class="secondary" data-catalog-page="-1">Anterior</button><span aria-live="polite"></span><button type="button" class="secondary" data-catalog-page="1">Seguinte</button></div><div id="casaCatalogCards" class="cat-grid"></div>`;
+    const productStates=[['active','Ativos',active.length],['archived','Arquivados',c.catalog.length-active.length],['all','Todos',c.catalog.length]];
+    const host=$('#casaProducts');
+    host.dataset.catalogLayout=catalogLayout;
+    host.innerHTML=`<header class="catalog-page-head"><div class="casa-pane-title"><span class="casa-page-icon">${I('box')}</span><h2>Produtos</h2></div>
+      <div class="casa-actions"><button type="button" class="secondary" data-casa-catalog="price-watch">Preços desta semana</button><button type="button" class="primary" data-casa-catalog="new-product">+ Novo produto</button></div></header>
+      ${legacyCategories?`<div class="casa-legacy-categories"><span>${legacyCategories} produto(s) ainda têm a categoria antiga guardada.</span><button type="button" class="secondary" data-casa-catalog="clear-categories">Retirar categorias</button></div>`:''}
+      <div class="catalog-workspace"><section class="catalog-inventory" aria-label="Catálogo de produtos">
+        <div class="catalog-list-controls"><div class="catalog-views"><div class="cat-seg" role="group" aria-label="Estado dos produtos">${productStates.map(([id,label,total])=>`<button type="button" class="${catalogStatus===id?'active':''}" data-catalog-status="${id}" aria-pressed="${catalogStatus===id}">${label} <small>${total}</small></button>`).join('')}</div>
+          <div class="cat-seg catalog-layout-control" role="group" aria-label="Apresentação do catálogo">${[['cards','Cartões','box'],['rows','Lista','list']].map(([id,label,icon])=>`<button type="button" data-catalog-layout="${id}" aria-pressed="${id===catalogLayout}">${I(icon)}${label}</button>`).join('')}</div></div>
+          <div class="cat-toolbar"><label class="cat-search"><span aria-hidden="true">⌕</span><input id="casaProductSearch" type="search" aria-label="Pesquisar no catálogo" placeholder="Pesquisar produto, marca ou código…" value="${esc(search)}"></label>
+          <select id="casaCatalogStore" aria-label="Filtrar preços e lojas"><option value="">Todas as lojas</option><option value="__missing" ${catalogStore==='__missing'?'selected':''}>Preço em falta</option><option value="__old" ${catalogStore==='__old'?'selected':''}>Preços antigos ou sem data</option>${c.stores.filter(s=>!s.archived).map(s=>`<option value="${esc(s.id)}" ${catalogStore===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+          <select id="casaCatalogSort" aria-label="Ordenar">${[['name','Nome (A–Z)'],['stores','Mais lojas primeiro'],['missing','Preço em falta primeiro'],['old','Preço mais antigo primeiro']].map(([id,label])=>`<option value="${id}" ${catalogSort===id?'selected':''}>${label}</option>`).join('')}</select><span class="cat-count" aria-live="polite"></span></div>
+          <div class="catalog-quick-filters">${missingCount?`<button type="button" class="secondary" data-cat-quick="missing">${I('alert')}${missingCount} com preço em falta</button>`:''}${oldCount?`<button type="button" class="secondary" data-cat-quick="old" title="Preços sem data ou com mais de ${STALE} dias">${I('clock')}${oldCount} com preços antigos</button>`:''}</div></div>
+        <div class="catalog-list-heading" aria-hidden="true"><span>Produto</span><span>Melhor preço</span><span>Stock em casa</span><span></span></div>
+        <div id="casaCatalogCards" class="cat-grid"></div>
+        <div id="casaCatalogCardPages" class="cat-toolbar" role="group" aria-label="Páginas de produtos" hidden><button type="button" class="secondary" data-catalog-page="-1">Anterior</button><span aria-live="polite"></span><button type="button" class="secondary" data-catalog-page="1">Seguinte</button></div></section><aside id="catalogProductPreview" aria-label="Ficha do produto selecionado" hidden></aside></div>`;
     const grid = $('#casaCatalogCards');
+    const preview=$('#catalogProductPreview');
     const count = $('#casaProducts .cat-count');
     const pager = $('#casaCatalogCardPages');
     const [previousPage, nextPage] = pager.querySelectorAll('button');
@@ -464,6 +636,21 @@
     empty.innerHTML = c.catalog.length
       ? '<h3>Nenhum produto encontrado</h3><p>Experimenta outra pesquisa ou filtro.</p>'
       : '<h3>O catálogo está vazio</h3><p>Cria o primeiro produto para registar embalagens, preços e links por loja.</p><button type="button" class="primary" data-casa-catalog="new-product">+ Novo produto</button>';
+    const showPreview=()=>{
+      const p=cards.has(catalogSelection)?c.catalog.find(candidate=>candidate.id===catalogSelection):null;
+      for(const [id,card] of cards){
+        const selected=id===p?.id&&catalogWide.matches;
+        card.classList.toggle('is-selected',selected);
+        card.querySelector('[data-product-detail]').setAttribute('aria-expanded',String(selected));
+      }
+      preview.hidden=!p;
+      if(!p){preview.replaceChildren();return;}
+      const {prices,missingOffers}=priceInfo.get(p.id),stock=L.available(c,p.id);
+      const {best,offers}=comparablePrices(prices,p.unit),store=c.stores.find(s=>s.id===best?.storeId);
+      const lead=best&&store?`<div class="catalog-preview-best"><span class="casa-page-icon">${I('tag')}</span><div><small>${offers.length>1?'Melhor preço unitário':'Preço unitário'}</small><strong>${esc(store.name)}</strong><small>${esc(offerPackageText(best,p.unit))} · ${eur(best.price)}</small></div><b>${formatUnitPrice(best.price,best.comparison.amount,best.comparison.basis)}</b></div>`:'';
+      preview.innerHTML=`<header><h3>${esc(p.name)}</h3><button type="button" class="primary" data-inspector-edit="${esc(p.id)}">${I('edit')}Editar produto</button></header>${lead}
+        ${productDetails(c,p,prices,missingOffers,stock,true)}<button type="button" class="secondary" data-product-compare="${esc(p.id)}">Ver ficha completa</button>`;
+    };
     function drawResults() {
       const query = search.trim().toLocaleLowerCase('pt');
       const matches = candidates.filter(entry => !query || entry.terms.some(term => term.includes(query)));
@@ -483,8 +670,15 @@
       fresh.forEach((product, index) => cards.set(product.id, nodes[index]));
       cards = new Map(visible.map(product => [product.id, cards.get(product.id)]));
       grid.replaceChildren(...(cards.size ? cards.values() : [empty]));
+      if(!cards.has(catalogSelection))catalogSelection=visible[0]?.id||'';
+      showPreview();
     }
     drawResults();
+    host.querySelectorAll('[data-catalog-layout]').forEach(button=>button.onclick=()=>{
+      catalogLayout=button.dataset.catalogLayout;
+      host.dataset.catalogLayout=catalogLayout;
+      host.querySelectorAll('[data-catalog-layout]').forEach(control=>control.setAttribute('aria-pressed',String(control===button)));
+    });
     pager.onclick = event => {
       const button = event.target.closest('[data-catalog-page]');
       if (!button) return;
@@ -502,11 +696,14 @@
     };
     for(const b of document.querySelectorAll('#casaProducts [data-catalog-status]'))b.onclick=()=>{catalogStatus=b.dataset.catalogStatus;refreshCatalog();};
     $('#casaCatalogStore').onchange=e=>{catalogStore=e.target.value;refreshCatalog();};$('#casaCatalogSort').onchange=e=>{catalogSort=e.target.value;refreshCatalog();};
-    for(const b of document.querySelectorAll('#casaProducts [data-cat-quick]'))b.onclick=()=>{if(b.dataset.catQuick==='missing'){catalogStore='__missing';catalogStatus='active';}else{catalogSort='old';catalogStore='';}refreshCatalog();};
+    for(const b of document.querySelectorAll('#casaProducts [data-cat-quick]'))b.onclick=()=>{catalogStore=b.dataset.catQuick==='missing'?'__missing':'__old';catalogStatus='active';refreshCatalog();};
     grid.onclick = event => {
       const action = event.target.closest('.cat-more > div button');
       if (action) action.closest('.cat-more').open = false;
+      const title=event.target.closest('[data-product-detail]');
+      if(title&&catalogWide.matches){event.preventDefault();catalogSelection=title.dataset.productDetail;showPreview();}
     };
+    preview.onclick=event=>{const edit=event.target.closest('[data-inspector-edit]');if(edit)productForm(edit.dataset.inspectorEdit);};
   }
   function splitStoreForm(storeId){
     const info=window.CasaDaily?.combinedStores?.(data)?.find(x=>x.id===storeId);
@@ -552,17 +749,43 @@
     updatePreview();
   }
   function renderStores(c){
-    const q=storeSearch.trim().toLocaleLowerCase('pt'),stores=c.stores.filter(s=>!q||s.name.toLocaleLowerCase('pt').includes(q));
     const combined=window.CasaDaily?.combinedStores?CasaDaily.combinedStores(data):[],combinedById=new Map(combined.map(x=>[x.id,x]));
-    const winners=new Map();for(const p of c.catalog.filter(p=>!p.archived)){const best=L.prices(data,p.id)[0];if(best)winners.set(best.storeId,(winners.get(best.storeId)||0)+1);}
-    const card=s=>{const products=c.catalog.filter(p=>!p.archived&&p.offers?.[s.id]),missing=products.filter(p=>!(p.offers[s.id].price>0)).length,old=products.filter(p=>p.offers[s.id].price>0&&(daysAgo(p.offers[s.id].date)??9999)>STALE).length,wins=winners.get(s.id)||0,share=products.length?Math.round(wins/products.length*100):0,last=products.map(p=>p.offers[s.id].date).filter(Boolean).sort().at(-1),isCombined=combinedById.has(s.id);
-      return `<article class="cat-store${s.archived?' is-archived':''}${isCombined?' is-combined':''}"><header>${avatar(s.name,'cat-avatar is-big')}<div><h3>${esc(s.name)}</h3><small>${s.archived?'Arquivada':last?'Último preço a '+esc(new Date(last+'T12:00').toLocaleDateString('pt-PT',{day:'numeric',month:'short',year:'numeric'})):'Sem preços com data'}</small></div>${isCombined?'<span class="cat-flag is-warn">Loja combinada</span>':''}</header><details class="store-coverage"><summary>Cobertura e preços</summary><dl class="cat-store-stats"><div><dt>Produtos</dt><dd>${products.length}</dd></div><div><dt>Mais barata em</dt><dd>${wins}</dd></div><div><dt>Sem preço</dt><dd class="${missing?'is-warn':''}">${missing}</dd></div></dl><div class="cat-store-bar" title="Mais barata em ${share}% dos produtos que vende"><i style="width:${share}%"></i></div><small class="cat-store-note">Mais barata em ${share}% dos produtos que tem${old?` · ${old} preço${old===1?'':'s'} antigo${old===1?'':'s'}`:''}</small></details><footer><button type="button" class="secondary" data-cat-store-products="${esc(s.id)}">Ver produtos</button>${isCombined?`<button type="button" class="secondary" data-store-split="${esc(s.id)}">Rever e separar</button>`:''}<button type="button" class="secondary" data-store-edit="${esc(s.id)}">Editar</button><button type="button" class="secondary" data-store-archive="${esc(s.id)}">${s.archived?'Reativar':'Arquivar'}</button></footer></article>`;};
+    const activeProducts=c.catalog.filter(p=>!p.archived);
+    const stats=new Map(c.stores.map(s=>[s.id,{products:0,priced:0,old:0,wins:0,last:''}]));
+    for(const p of activeProducts){
+      for(const [id,offer] of Object.entries(p.offers||{})){
+        const info=stats.get(id);if(!info)continue;
+        info.products++;
+        if(!(offer.price>0))continue;
+        info.priced++;
+        if((daysAgo(offer.date)??9999)>STALE)info.old++;
+        if(offer.date>info.last)info.last=offer.date;
+      }
+      const {offers,best}=comparablePrices(L.prices(data,p.id),p.unit);
+      if(!best)continue;
+      for(const offer of offers){
+        if(Math.abs(offer.comparison.per-best.comparison.per)>1e-9)break;
+        const info=stats.get(offer.storeId);if(info)info.wins++;
+      }
+    }
+    const card=s=>{const {products,priced,old,wins,last}=stats.get(s.id),missing=products-priced,isCombined=combinedById.has(s.id);
+      return `<article class="cat-store${s.archived?' is-archived':''}${isCombined?' is-combined':''}"><header>${avatar(s.name,'cat-avatar is-big')}<div><h3>${esc(s.name)}</h3><small>${s.archived?'Arquivada':last?'Último preço '+esc(ptDate(last)):'Sem preços confirmados'}</small></div>${isCombined?'<span class="cat-flag is-warn">Loja combinada</span>':''}</header><div class="store-coverage"><div class="store-coverage-title"><strong>${priced} de ${products}</strong><span> produtos com preço</span></div><progress max="${Math.max(1,products)}" value="${priced}" aria-label="Produtos com preço"></progress><dl class="cat-store-stats"><div><dt>Melhor preço</dt><dd>${wins}</dd></div><div><dt>Em falta</dt><dd class="${missing?'is-warn':''}">${missing}</dd></div><div><dt>Desatualizados</dt><dd class="${old?'is-warn':''}">${old}</dd></div></dl></div><footer><button type="button" class="secondary" data-cat-store-products="${esc(s.id)}">${I('box')}Ver produtos</button>${isCombined?`<button type="button" class="secondary" data-store-split="${esc(s.id)}">Rever e separar</button>`:''}<button type="button" class="secondary" data-store-edit="${esc(s.id)}">${I('edit')}Editar</button><button type="button" class="secondary" data-store-archive="${esc(s.id)}">${s.archived?'Reativar':'Arquivar'}</button></footer></article>`;};
     const combinedBanner=combined.length?`<div class="panel casa-combined-banner"><div><strong>${combined.length} ${combined.length===1?'loja combinada detetada':'lojas combinadas detetadas'}</strong><p>Nomes com “//” juntam mais do que uma loja. Revê cada produto com pré-visualização para evitar atribuir um preço à loja errada.</p></div><div class="casa-actions">${combined.map(x=>`<button type="button" class="secondary" data-store-split="${esc(x.id)}">Rever ${esc(x.name)}</button>`).join('')}</div></div>`:'';
-    const storeGridHtml=()=>stores.slice().sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)||Number(combinedById.has(b.id))-Number(combinedById.has(a.id))||a.name.localeCompare(b.name,'pt')).map(card).join('')||'<div class="cat-empty"><h3>Ainda não há lojas</h3><p>Cria a primeira loja para começar a comparar preços.</p></div>';
-    $('#casaStores').innerHTML=`<div class="section-head cat-head"><div><h2>Lojas</h2><p>Onde compras e quanto do catálogo cada loja cobre.</p></div><div class="casa-actions"><button type="button" class="primary" data-casa-catalog="new-store">+ Nova loja</button></div></div>${combinedBanner}<div class="cat-toolbar"><label class="cat-search"><span aria-hidden="true">⌕</span><input id="casaStoreSearch" type="search" placeholder="Pesquisar loja…" value="${esc(storeSearch)}"></label></div><div id="casaStoreGrid" class="cat-store-grid">${storeGridHtml()}</div>`;
+    const needsReview=s=>{const info=stats.get(s.id);return !s.archived&&(info.old>0||info.products>info.priced||combinedById.has(s.id));};
+    $('#casaStores').innerHTML=`<div class="section-head cat-head"><div class="casa-pane-title"><span class="casa-page-icon">${I('store')}</span><h2>Lojas</h2></div><div class="casa-actions"><button type="button" class="primary" data-casa-catalog="new-store">${I('plus')}Nova loja</button></div></div>${combinedBanner}<div class="store-directory-tools cat-toolbar"><label class="cat-search">${I('search')}<input id="casaStoreSearch" type="search" aria-label="Pesquisar loja" placeholder="Pesquisar loja…" value="${esc(storeSearch)}"></label><label>Mostrar <select id="casaStoreFilter"><option value="all">Todas as lojas</option><option value="review">A rever (${c.stores.filter(needsReview).length})</option><option value="archived">Arquivadas</option></select></label><label>Ordenar <select id="casaStoreOrder"><option value="name">Nome (A–Z)</option><option value="wins">Mais melhores preços</option><option value="coverage">Mais produtos com preço</option></select></label></div><div id="casaStoreGrid" class="cat-store-grid"></div>`;
     const bindStoreLinks=()=>{for(const b of document.querySelectorAll('[data-cat-store-products]'))b.onclick=()=>{catalogStore=b.dataset.catStoreProducts;catalogStatus='active';catalogPage=0;navigate('casaProducts');window.CasaRenderUI?.refresh?.();};};
-    bindStoreLinks();
-    $('#casaStoreSearch').oninput=e=>{storeSearch=e.target.value;const sq=storeSearch.trim().toLocaleLowerCase('pt'),filtered=c.stores.filter(s=>!sq||s.name.localeCompare&&s.name.toLocaleLowerCase('pt').includes(sq));const grid=$('#casaStoreGrid');if(grid){grid.innerHTML=filtered.slice().sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)||Number(combinedById.has(b.id))-Number(combinedById.has(a.id))||a.name.localeCompare(b.name,'pt')).map(card).join('')||'<div class="cat-empty"><h3>Nenhuma loja encontrada</h3><p>Ajusta a pesquisa para ver outras lojas.</p></div>';bindStoreLinks();}else render();};
+    const drawStores=()=>{
+      const query=PracticalFinance.norm(storeSearch);
+      const ranking={wins:'wins',coverage:'priced'}[storeOrder];
+      const matches=c.stores.filter(s=>PracticalFinance.norm(s.name).includes(query)&&(storeFilter==='all'||(storeFilter==='archived'?s.archived:needsReview(s))));
+      matches.sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)||(ranking?stats.get(b.id)[ranking]-stats.get(a.id)[ranking]:0)||a.name.localeCompare(b.name,'pt'));
+      $('#casaStoreGrid').innerHTML=matches.map(card).join('')||'<div class="cat-empty"><h3>Nenhuma loja encontrada</h3><p>Ajusta a pesquisa ou o filtro.</p></div>';
+      bindStoreLinks();
+    };
+    const filter=$('#casaStoreFilter'),order=$('#casaStoreOrder');filter.value=storeFilter;order.value=storeOrder;
+    filter.onchange=()=>{storeFilter=filter.value;drawStores();};order.onchange=()=>{storeOrder=order.value;drawStores();};
+    $('#casaStoreSearch').oninput=e=>{storeSearch=e.target.value;drawStores();};
+    drawStores();
   }
   function render(){
     const c=C.state(data);
@@ -589,8 +812,8 @@
     if(act==='checkout')checkoutForm();
     const edit=e.target.closest('[data-product-edit]')?.dataset.productEdit;if(edit)productForm(edit);
     const policy=e.target.closest('[data-product-policy]')?.dataset.productPolicy;if(policy)window.CasaLifeUI?.policyForm?.(policy);
-    const detail=e.target.closest('[data-product-detail]')?.dataset.productDetail;if(detail)openProductDetail(detail);
-    const offer=e.target.closest('[data-product-offer]')?.dataset.productOffer;if(offer)offerForm(offer);
+    const detail=e.target.closest('[data-product-detail],[data-product-compare]');if(detail&&!e.defaultPrevented)openProductDetail(detail.dataset.productDetail||detail.dataset.productCompare);
+    const offer=e.target.closest('[data-product-offer]');if(offer)offerForm(offer.dataset.productOffer,offer.dataset.offerStoreId,offer.hasAttribute('data-consult-saved-price'));
     const prodUrl=e.target.closest('[data-product-url]')?.dataset.productUrl;if(prodUrl)openExternalProductUrl(prodUrl);
     const arch=e.target.closest('[data-product-archive]')?.dataset.productArchive;if(arch){const p=C.state(data).catalog.find(p=>p.id===arch);commit(()=>C.saveProduct(data,{...p,archived:!p.archived}),'Catálogo atualizado.');}
     const remove=e.target.closest('[data-product-remove]')?.dataset.productRemove;if(remove){const p=C.state(data).catalog.find(p=>p.id===remove);if(p)form('Eliminar produto',`<p>Eliminar «${esc(p.name)}» do catálogo? Os preços por loja e as entradas na lista de compras também saem. Produtos com compras, stock ou receitas só podem ser arquivados.</p>`,()=>commit(()=>C.removeProduct(data,remove),'Produto eliminado.'),'','Eliminar');}

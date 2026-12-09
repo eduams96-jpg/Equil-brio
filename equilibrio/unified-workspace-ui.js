@@ -16,20 +16,168 @@
  const link=(text,route)=>'<button type="button" class="secondary" data-u-route="'+esc(route)+'">'+I('document')+esc(text)+'</button>';
  const metric=(label,value,kind='all')=>'<article class="panel u-metric">'+I(kind)+'<div><span>'+esc(label)+'</span><strong class="amount">'+eur(value)+'</strong></div></article>';
  function tabs(host,items,current){host.hidden=items.length<2;host.replaceChildren();for(const [id,label]of items){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=id===current?'active':'';b.setAttribute('aria-current',id===current?'page':'false');b.onclick=()=>navigate(id);host.append(b);}}
- function navigation(){
-  document.body.dataset.unifiedView=view;const area=$('.area-tabs'),sub=$('.area-subtabs');
-  const summary=['dashboard','weeklyHub','reports'].includes(view),planning=['planner','plansHub'].includes(view),wealth=['wealth','wealthMoneyHub'].includes(view),dataView=view==='dataHub';
-  if(summary)tabs(area,[['dashboard','Resumo'],['weeklyHub','Revisão e análise'],['reports','Relatórios']],view);
-  if(planning)tabs(area,[['planner','Agenda'],['plansHub','Planos e decisões']],view);
-  if(wealth)tabs(area,[['wealth','Visão geral'],['wealthMoneyHub','Inventário']],view);
-  if(dataView||view==='noticesHub')tabs(area,[],view);
-  if(view==='transactions')tabs(area,[],view);
-  if(summary||planning||wealth||dataView||view==='settings'||view==='noticesHub')sub.hidden=true;
-  const name=summary?'Resumo':planning?'Planeamento':wealth?'Património':dataView?'Dados':null;
-  if(name)$$('.top-nav-link').forEach(b=>{b.classList.toggle('active',b.dataset.area===name);b.setAttribute('aria-current',b.dataset.area===name?'page':'false');});
+ const dataPages = [
+  ['inboxHub', 'A tratar', 'inbox'], ['review', 'Importações', 'imports'],
+  ['personalRules', 'Regras', 'rules'], ['documentsHub', 'Comprovativos', 'documents'],
+  ['qualityHub', 'Qualidade dos dados', 'quality'],
+ ];
+ const menuDefinitions = [
+  ['Resumo', 'topSummaryPages', [
+   {pages:[['dashboard','Resumo']]},
+   {label:'Revisão e análise',icon:'chart',pages:[['weeklyHub','Resumo e conferência'],['reviewMonthHub','Comparações e fecho']]},
+   {pages:[['reports','Relatórios']]},
+  ]],
+  ['Planeamento', 'topPlanningPages', [{pages:[['planner','Agenda'],['plansHub','Planos e decisões']]}]],
+  ['Património', 'topWealthPages', [{pages:[['wealth','Visão geral'],['wealthMoneyHub','Inventário']]}]],
+  ['Casa', 'topHousePages', PracticalUI.casaGroups],
+  ['Dados', 'topDataPages', [{pages:dataPages}]],
+ ];
+ const areaIcons={Resumo:'chart',Movimentos:'transfer',Planeamento:'calendar',Património:'account',Casa:'home',Dados:'database'};
+ const destinationIcons={
+  dashboard:'chart',weeklyHub:'check',reviewMonthHub:'calendar',reports:'document',
+  planner:'calendar',plansHub:'sliders',wealth:'chart',wealthMoneyHub:'account',
+  casaHome:'home',casaShopping:'list',casaStock:'box',casaAnalytics:'chart',casaConsumos:'drop',
+  casaProducts:'box',casaStores:'store',casaPrices:'tag',casaMeals:'calendar',casaRecipes:'meal',
+  casaEquipment:'gear',casaVehicles:'car',casaHousing:'home',casaGifts:'gift',
+  inboxHub:'check',review:'upload',personalRules:'sliders',documentsHub:'receipt',qualityHub:'shield',
+ };
+ const primaryNav=$('#topPrimaryNavigation');
+ for(const button of $$('.top-nav-link',primaryNav))button.insertAdjacentHTML('afterbegin',I(areaIcons[button.dataset.area]));
+ $('#topNavigationToggle').innerHTML=I('menu');
+ const narrowMenu=matchMedia('(max-width: 700px)');
+ const mainMenus=new Map();
+ let openMenu=null, hoverOpen=false, closeTimer;
+ function closeMainMenu(){
+  clearTimeout(closeTimer);
+  if(!openMenu)return;
+  const {trigger,panel}=openMenu;
+  if(panel.matches(':popover-open'))panel.hidePopover();
+  panel.hidden=true;
+  panel.removeAttribute('popover');
+  trigger.setAttribute('aria-expanded','false');
+  openMenu=null;
+  hoverOpen=false;
  }
- function canonical(v){const s=state();
+ function positionMainMenu({trigger,panel}){
+  if(narrowMenu.matches)return;
+  const anchor=trigger.getBoundingClientRect(), width=panel.offsetWidth;
+  panel.style.setProperty('--menu-left',Math.max(8,Math.min(anchor.left,innerWidth-width-8))+'px');
+  panel.style.setProperty('--menu-top',anchor.bottom+'px');
+  panel.style.setProperty('--menu-height',Math.max(96,innerHeight-anchor.bottom-8)+'px');
+ }
+ function openMainMenu(menu, fromHover=false){
+  if(openMenu===menu){hoverOpen=fromHover;return;}
+  closeMainMenu();
+  openMenu=menu;
+  hoverOpen=fromHover;
+  const {trigger,panel}=menu;
+  panel.hidden=false;
+  trigger.setAttribute('aria-expanded','true');
+  if(!narrowMenu.matches){panel.setAttribute('popover','manual');panel.showPopover();}
+  positionMainMenu(menu);
+ }
+ function scheduleHoverClose(menu){
+  clearTimeout(closeTimer);
+  closeTimer=setTimeout(()=>{
+   if(openMenu===menu&&hoverOpen&&!menu.group.matches(':hover')&&!menu.panel.matches(':hover')&&!menu.panel.contains(document.activeElement))closeMainMenu();
+  },100);
+ }
+ for(const [area,id,sections] of menuDefinitions){
+  const trigger=$$('.top-nav-link',primaryNav).find(button=>button.dataset.area===area);
+  const group=document.createElement('div');
+  group.className='top-nav-disclosure';
+  trigger.before(group);
+  const panel=document.createElement('div');
+  panel.id=id;
+  panel.className='top-nav-submenu';
+  panel.hidden=true;
+  trigger.setAttribute('aria-controls', id);
+  trigger.setAttribute('aria-expanded','false');
+  group.append(trigger,panel);
+  const menu={area,trigger,group,panel,buttons:new Map()};
+  mainMenus.set(area,menu);
+  for(const section of sections){
+   const block=document.createElement('div');
+   if(section.label){
+    const title=document.createElement('p');
+    title.id=id+'-'+section.pages[0][0];
+    title.className='top-nav-section-label';
+    if(section.icon)title.insertAdjacentHTML('afterbegin','<span class="top-nav-section-icon">'+I(section.icon)+'</span>');
+    title.append(section.label);
+    block.className='top-nav-section';
+    block.setAttribute('role','group');
+    block.setAttribute('aria-labelledby',title.id);
+    block.append(title);
+   }
+   const list=document.createElement('ul');
+   for(const [route,label,task] of section.pages){
+    const item=document.createElement('li'), button=document.createElement('button');
+    button.type='button';
+    button.innerHTML='<span class="top-nav-destination-icon">'+I(destinationIcons[route])+'</span><span>'+esc(label)+'</span>';
+    button.dataset.topDestination=route;
+    if(task)button.dataset.uTask=task;
+    button.onclick=()=>{
+     trigger.focus({preventScroll:true});
+     closeMainMenu();
+     navigate(route);
+     if(view==='dataHub')$('.dt-head h2')?.focus({preventScroll:true});
+    };
+    menu.buttons.set(task||route,button);
+    item.append(button);list.append(item);
+   }
+   block.append(list);panel.append(block);
+  }
+  trigger.onclick=()=>{if(openMenu===menu&&!hoverOpen)closeMainMenu();else openMainMenu(menu);};
+  group.addEventListener('pointerenter',event=>{
+   if(!narrowMenu.matches&&event.pointerType==='mouse'){
+    clearTimeout(closeTimer);
+    if(openMenu!==menu)openMainMenu(menu,true);
+   }
+  });
+  panel.addEventListener('pointerenter',()=>clearTimeout(closeTimer));
+  group.addEventListener('pointerleave',()=>scheduleHoverClose(menu));
+  panel.addEventListener('pointerleave',()=>scheduleHoverClose(menu));
+  group.addEventListener('focusout',event=>{
+   if(openMenu===menu&&event.relatedTarget&&!group.contains(event.relatedTarget))closeMainMenu();
+  });
+  group.addEventListener('keydown',event=>{
+   if(event.key==='ArrowDown'&&event.target===trigger){event.preventDefault();openMainMenu(menu);panel.querySelector('button').focus();}
+   if(event.key==='Escape'&&openMenu===menu){
+    event.preventDefault();
+    event.stopPropagation();
+    trigger.focus({preventScroll:true});
+    closeMainMenu();
+   }
+  });
+ }
+ document.addEventListener('pointerdown',event=>{if(openMenu&&!openMenu.group.contains(event.target))closeMainMenu();});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMainMenu();});
+ narrowMenu.addEventListener('change',closeMainMenu);
+ window.addEventListener('resize',()=>{if(openMenu)positionMainMenu(openMenu);});
+ window.addEventListener('scroll',()=>{if(openMenu)positionMainMenu(openMenu);},{passive:true});
+
+ function navigation(){
+  document.body.dataset.unifiedView=view;
+  const area=$('.area-tabs'),sub=$('.area-subtabs');
+  const selectedRoute=view==='weeklyHub'&&state().reviewTopic==='comparison'?'reviewMonthHub':view;
+  const section=view==='dataHub'?'Dados':[...mainMenus.values()].find(menu=>menu.buttons.has(selectedRoute))?.area;
+  if(section||['noticesHub','transactions','settings'].includes(view)||view.startsWith('casa')){
+   tabs(area,[],view);
+   sub.hidden=true;
+  }
+  for(const menu of mainMenus.values()){
+   menu.trigger.classList.toggle('active',menu.area===section||menu.area==='Casa'&&view.startsWith('casa'));
+   menu.trigger.removeAttribute('aria-current');
+   for(const [id,button] of menu.buttons){
+    const selected=menu.area==='Dados'?view==='dataHub'&&state().task===id:selectedRoute===id;
+    if(selected)button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+   }
+  }
+ }
+ function canonical(v,refresh=false){const s=state();
   if(['insights','reviewMonthHub'].includes(v)){s.reviewTopic='comparison';return 'weeklyHub';}
+  if(v==='weeklyHub'&&!refresh)s.reviewTopic='overview';
   if(v==='decisionsHub'){s.planPane='decisions';return 'plansHub';}
   if(v==='cashflow')return 'planner';
   if(['goals','planningPlus','budgets'].includes(v)){s.planPane='records';s.planKind={goals:'goal',planningPlus:'reserve',budgets:'budget'}[v];return 'plansHub';}
@@ -46,56 +194,204 @@
   const current=Number(selected[0]),today=Number(F.today().slice(0,4)),years=[...new Set([current,today,...data.transactions.map(t=>Number(t.date.slice(0,4))),...Array.from({length:11},(_,n)=>today-5+n)])].sort((a,b)=>a-b);
   for(const year of years)yearSelect.add(new Option(String(year),String(year)));monthSelect.value=selected[1];yearSelect.value=selected[0];
   const set=value=>{input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));};for(const select of [monthSelect,yearSelect])select.onchange=()=>set(yearSelect.value+'-'+monthSelect.value);
-  const previous=document.createElement('button'),next=document.createElement('button');for(const [button,delta,name,glyph]of [[previous,-1,'Mês anterior','‹'],[next,1,'Mês seguinte','›']]){button.type='button';button.className='secondary';button.setAttribute('aria-label',name);button.textContent=glyph;button.onclick=()=>set(dashboardMonthOffset(input.value||month,delta));}
+  const previous=document.createElement('button'),next=document.createElement('button');
+  for(const [button,delta,name,icon]of [[previous,-1,'Mês anterior','back'],[next,1,'Mês seguinte','forward']]){
+   button.type='button';
+   button.className='secondary period-arrow';
+   button.setAttribute('aria-label',name);
+   button.innerHTML=I(icon);
+   button.onclick=()=>{
+    set(dashboardMonthOffset(input.value||month,delta));
+    host.querySelector('.u-split-period [aria-label="'+name+'"]')?.focus({preventScroll:true});
+   };
+  }
   const yearLabel=document.createElement('label'),monthLabelEl=document.createElement('label');yearLabel.append('Ano',yearSelect);monthLabelEl.append('Mês',monthSelect);input.hidden=true;label.hidden=true;controls.append(previous,yearLabel,monthLabelEl,next);label.after(controls);
  }
- function review(){
-  const host=$('#weeklyHub'),r=currentMonthReview(),inbox=PlanningFinance.reviewInbox(data,month),totals=totalsFor(month);
-  const prevMonth=dashboardMonthOffset(month,-1),prevTotals=totalsFor(prevMonth);
-  const previousReview=ReconciliationModel.monthReview(data,prevMonth);
-  const weeklyBody=$('#weeklyReviewBody',host);if(weeklyBody)parked.append(weeklyBody);
-  for(const id of ['insights','reviewMonthHub']){const n=source(id);if(n)parked.append(n);}host.replaceChildren();host.classList.add('u-review');
-  const result=F.money(totals.income-totals.expense),prevResult=F.money(prevTotals.income-prevTotals.expense),accTotal=r.accounts.length,accDone=r.accounts.filter(a=>a.confirmed).length,pendingCount=inbox.active.length,stepsDone=(accTotal&&accDone===accTotal?1:0)+(!pendingCount?1:0)+(r.closed?1:0),progress=Math.round(stepsDone/3*100);
-  const closeReason=r.closed?'':r.blockers.join(' ');
-  const deltaStr=(cur,prev,invert=false)=>{if(!prev)return 'Sem base no mês anterior';const diff=F.money(cur-prev),pct=Math.round((diff/Math.abs(prev))*100);const sign=diff>0?'+':'';const cls=diff===0?'':((diff>0)^invert?'positive':'negative');return `<span class="${cls}">${sign}${eur(diff)} (${sign}${pct}%) vs mês anterior</span>`;};
-  const kpi=(tone,icon,label,value,note)=>'<article class="rv-kpi is-'+tone+'"><span class="rv-kpi-icon">'+I(icon)+'</span><div><span>'+label+'</span><strong class="amount">'+value+'</strong><small>'+note+'</small></div></article>';
-  const stepPill=(done,icon,label,note)=>'<div class="rv-ribbon-step '+(done?'is-done':'')+'"><span class="rv-step-icon">'+I(done?'check':icon)+'</span><div><b>'+label+'</b><small>'+note+'</small></div></div>';
-  const pendIcon=p=>/duplicado/i.test(p.title)?'transfer':/comprovativo|document/i.test(p.title)?'document':/confirmar|saldo/i.test(p.title)?'account':/import/i.test(p.title)?'upload':/categor|classific/i.test(p.title)?'tag':'alert';
-  const accStatus=a=>a.confirmed?'<span class="rv-pill is-ok">'+I('check')+'Conferida</span>':a.statement?'<span class="rv-pill is-bad">Diferença '+eur(a.difference)+'</span>':'<span class="rv-pill is-wait">Por conferir</span>';
-  host.innerHTML=title('Revisão e análise','Indicadores do mês, conferência de contas, comparações e pendências num ecrã.',
-   '<label class="u-period">Mês<input id="reviewMonthPicker" type="month" value="'+esc(month)+'"></label><button type="button" id="reviewCloseMonth" aria-describedby="reviewCloseReason" class="'+(r.closed?'secondary':'primary')+'" '+(closeReason?'disabled':'')+'>'+I(r.closed?'lock':'check')+(r.closed?'Reabrir mês':'Fechar mês')+'</button>')+(closeReason?'<p id="reviewCloseReason" class="muted">'+esc(closeReason)+'</p>':'')+
-   '<nav class="u-review-navigation rv-tabs" aria-label="Revisão e análise">'+[['overview','Resumo e conferência','check'],['comparison','Comparações e fecho','chart']].map(([id,label,icon])=>'<button type="button" class="secondary" data-review-topic="'+id+'">'+I(icon)+'<b>'+label+'</b></button>').join('')+'</nav>'+
-   '<section class="rv-ribbon"><div class="rv-ribbon-head"><span class="rv-eyebrow">Fecho de '+esc(monthLabel(month))+' · '+stepsDone+'/3 passos</span><strong>'+(r.closed?'Mês fechado e protegido':r.future?'Este mês ainda não começou':r.ready?'Pronto a fechar':!r.complete?'Mês em curso':'Falta pouco para fechar')+'</strong></div><div class="rv-ribbon-bar"><i style="width:'+progress+'%"></i></div><div class="rv-ribbon-steps">'+stepPill(accTotal&&accDone===accTotal,'account','1. Conferir contas',accDone+' de '+accTotal+' conferidas')+stepPill(!pendingCount,'alert','2. Rever pendências',pendingCount?pendingCount+' por tratar':'Tudo tratado')+stepPill(r.closed,'lock','3. Fechar mês',r.closed?'Protegido':r.ready?'Pronto a fechar':r.complete?'Após validação':'No fim do mês')+'</div></section>'+
-   '<section class="rv-kpis rv-kpis-4 u-metrics">'+kpi('income','income','Receitas',eur(totals.income),deltaStr(totals.income,prevTotals.income))+kpi('expense','expense','Despesas líquidas',eur(totals.expense),deltaStr(totals.expense,prevTotals.expense,true))+kpi(result<0?'expense':'income','transfer','Balanço do mês',eur(result),reviewSavingsLabel(totals.income,totals.expense)+' · '+deltaStr(result,prevResult))+kpi(pendingCount?'warn':'ok','alert','Conferência e pendências',`${accDone}/${accTotal} · ${pendingCount}`,previousReview.future?'Sem conferência anterior':`${previousReview.confirmed}/${previousReview.accounts.length} contas conferidas no mês anterior`)+'</section>'+
-   '<div id="reviewWorkflow" class="u-review-grid rv-grid"><section class="panel u-review-accounts rv-accounts">'+title('Conferência de contas',dateLabel(r.date)+' · '+(r.complete?'Fim do mês':'Até hoje')+' · indica o saldo que aparece no extrato')+'<div class="rv-account-grid">'+r.accounts.map(a=>'<article class="rv-account '+(a.confirmed?'is-ok':a.statement?'is-bad':'')+'"><header><span class="rv-account-icon">'+I('account')+'</span><div><b>'+esc(a.name)+'</b><small>Calculado <strong class="amount">'+eur(a.expected)+'</strong></small>'+accStatus(a)+'</div></header>'+(r.closed||r.future?'<p class="rv-account-static">Extrato: <b class="amount">'+(a.statement?eur(a.statement.actual):'—')+'</b></p>':'<form data-review-account="'+esc(a.id)+'"><input name="statementBalance" type="number" step="0.01" required placeholder="Extrato (€)" aria-label="Saldo no extrato · '+esc(a.name)+'" value="'+(a.statement?esc(a.statement.actual):'')+'"><button type="submit" class="'+(a.confirmed?'secondary':'primary')+'">'+(a.confirmed?'Atualizar':'Conferir')+'</button><span data-review-difference role="status"></span></form>')+'</article>').join('')+(!r.accounts.length?'<p class="rv-empty">Ainda não tens contas.</p>':'')+'</div><div class="u-close-diagnostic rv-diagnostic" role="status">'+(r.future?'Este mês ainda não começou.':r.closed?(r.ready?I('lock')+'Mês protegido contra alterações.':'Mês fechado, mas a conferência precisa de revisão. Reabre o mês: '+esc(r.blockers.join(' '))):r.blockers.length?'<ul>'+r.blockers.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul>':I('check')+'Contas conferidas; sem transferências ou importações pendentes.')+'</div></section><section class="panel u-review-categories rv-categories"><div class="rv-panel-head"><h3>Comparação e categorias</h3></div><div class="rv-mini-compare"><div><span>Receitas vs anterior</span><b class="amount">'+eur(totals.income)+' / '+eur(prevTotals.income)+'</b></div><div><span>Despesas vs anterior</span><b class="amount">'+eur(totals.expense)+' / '+eur(prevTotals.expense)+'</b></div><div><span>Resultado vs anterior</span><b class="amount">'+eur(result)+' / '+eur(prevResult)+'</b></div></div><div id="unifiedReviewCategories"></div></section><section class="panel u-review-pending rv-pending"><div class="rv-panel-head"><h3>Pendências do mês</h3><span class="rv-count">'+pendingCount+'</span></div><div class="rv-pending-list">'+inbox.active.slice(0,5).map((p,i)=>'<div class="u-pending-row rv-pending-row"><span class="rv-pending-icon">'+I(pendIcon(p))+'</span><div><b>'+esc(p.title)+'</b><small>'+esc(p.detail||'')+'</small></div>'+cmd(ReviewUI.actionLabel(p),'review-resolve',String(i))+'</div>').join('')+'</div>'+(!pendingCount?'<div class="rv-empty">'+I('check')+'<b>Sem pendências ativas</b><small>Está tudo em ordem neste mês.</small></div>':'')+(pendingCount>5?'<p class="rv-more">E mais '+(pendingCount-5)+' pendências.</p>':'')+link('Ver todas','inboxHub')+'</section></div><section class="u-review-extra"></section>';
-  period(host,'reviewMonthPicker');splitPeriod(host,'reviewMonthPicker','da revisão');
-  $('#reviewCloseMonth',host).onclick=()=>promptMonthClose(r.month);
-  for(const formEl of $$('[data-review-account]',host)){const a=r.accounts.find(x=>String(x.id)===formEl.dataset.reviewAccount),input=$('input',formEl),feedback=$('[role=status]',formEl);input.oninput=()=>{feedback.textContent=input.value!==''&&Number.isFinite(input.valueAsNumber)?'Diferença: '+eur(F.money(input.valueAsNumber-a.expected)):'';};formEl.onsubmit=e=>{e.preventDefault();if(!formEl.reportValidity())return;const actual=input.valueAsNumber;if(!Number.isFinite(actual))return;commit(()=>{if(data.closedMonths.includes(r.month))throw Error('Reabre o mês antes de conferir.');FinancePlus.reconcile(data,a.id,r.date,actual,false);},'Conferência registada; nenhum ajuste foi criado.');};}
-  const entries=F.expenseEntries(data,month),categories=new Map();for(const e of entries){const name=String(e.category||'Outros').split(' / ')[0];categories.set(name,F.money((categories.get(name)||0)+e.amount));}
-  const list=[...categories].sort((a,b)=>b[1]-a[1]),max=Math.max(1,...list.map(r=>r[1]));const totalSpent=list.reduce((n,r)=>n+r[1],0)||1,catColors=['#2f9e83','#e07a5f','#5b7fd6','#f2b134','#9b6bd3','#3fb4c8','#d4688f','#7a9e3f','#c98a4a','#a7c957'];$('#unifiedReviewCategories',host).innerHTML=(list.length?'<div class="rv-cat-stack">'+list.map(([name,value],i)=>'<i style="flex:'+value+';background:'+catColors[i%catColors.length]+'" title="'+esc(name)+'"></i>').join('')+'</div>':'')+(list.map(([name,value],i)=>'<button type="button" class="u-category-bar rv-cat" data-u-category="'+esc(name)+'" style="--c:'+catColors[i%catColors.length]+'"><span><i></i>'+esc(name)+'</span><i><em style="width:'+Math.max(0,value/max*100)+'%"></em></i><small>'+Math.round(value/totalSpent*100)+'%</small><b class="amount">'+eur(value)+'</b></button>').join('')||'<div class="rv-empty">'+I('chart')+'<b>Sem despesas registadas neste mês.</b></div>');
-  const extra=$('.u-review-extra',host),workflow=$('#reviewWorkflow',host);
-  extra.innerHTML='<div class="u-review-topic-content u-review-combined"><section id="analysisComparisons" class="panel"></section></div>';
-  mount('reviewMonthHub',extra.firstElementChild);
+ function reviewFollowUp(prevMonth){
+  const note=data.monthlyConclusions.find(row=>row.month===prevMonth&&row.next.trim());
+  if(!note)return null;
+  const card=document.createElement('section');
+  card.className='panel review-follow-up monthly-review-follow-up';
+  card.innerHTML='<span class="monthly-review-follow-up-icon">'+I('recurring')+'</span><div><h3>Próximos passos de '+esc(monthLabel(prevMonth))+'</h3><p>'+esc(note.next)+'</p></div><button type="button" class="secondary" aria-pressed="'+Boolean(note.nextReviewed)+'">'+(note.nextReviewed?'Marcar por tratar':'Marcar como tratado')+'</button>';
+  $('button',card).onclick=()=>commit(()=>{
+   const current=data.monthlyConclusions.find(row=>row.month===prevMonth&&row.id===note.id&&row.next===note.next);
+   if(!current)throw Error('A conclusão mudou. Abre novamente a revisão.');
+   current.nextReviewed=!current.nextReviewed;
+  },'Seguimento atualizado.');
+  return card;
+ }
 
-  let comparisonRendered=false;
-  const choose=requested=>{
-   const topic=['comparison','closing'].includes(requested)?'comparison':'overview';
-   state().reviewTopic=topic;
-   host.dataset.reviewTopic=topic;
-   extra.hidden=topic!=='comparison';
-   workflow.hidden=topic!=='overview';
-   if(topic==='comparison'&&!comparisonRendered){
-    ExperienceUI.renderAnalysis($('#analysisComparisons',extra));
-    comparisonRendered=true;
-   }
-   for(const button of $$('[data-review-topic]',host)){
-    const selected=button.dataset.reviewTopic===topic;
-    button.classList.toggle('active',selected);
-    button.setAttribute('aria-pressed',String(selected));
-   }
+ const closeWithBalancesLabel='Fechar mês e acertar saldos';
+ const signedReviewAmount=value=>(value>0?'+':'')+eur(value);
+ function reviewBalanceDrafts(review){
+  const current=state();
+  if(current.reviewBalances?.date!==review.date||current.reviewBalances.month!==review.month||review.closed)
+   current.reviewBalances={date:review.date,month:review.month,values:new Map()};
+  return current.reviewBalances.values;
+ }
+ const draftBalanceValues=drafts=>new Map([...drafts].map(([id,input])=>[id,input.actual]));
+
+ function confirmReviewClose(plan,balances){
+  if(!plan.ready)return;
+  const adjusting=plan.adjustments.length>0;
+  const title=adjusting?closeWithBalancesLabel:'Fechar mês';
+  const accounts=plan.adjustments.map(a=>
+   '<li><strong>'+esc(a.name)+'</strong><span>De '+eur(a.expected)+' para '+eur(a.actual)+'</span><b class="amount">'+signedReviewAmount(a.difference)+'</b></li>'
+  ).join('');
+  const preview=adjusting?'<p>Serão registados estes ajustes em '+dateLabel(plan.date)+'. As receitas e despesas mantêm os valores registados.</p><ul class="review-adjustment-preview" aria-label="Ajustes por conta">'+accounts+'</ul>':'';
+  form(title,preview+'<p>Os movimentos de '+esc(monthLabel(plan.month))+' ficam protegidos até reabrires o mês.</p>',
+   ()=>commit(()=>ReconciliationModel.closeMonthWithBalances(data,plan,balances,FinancePlus),
+    adjusting?'Mês fechado e saldos acertados.':'Mês fechado.'),'','Confirmar fecho');
+ }
+
+ function reviewOverview(host,r,inbox,totals,followUp){
+  const result=F.money(totals.income-totals.expense);
+  const pending=inbox.active.length;
+  const checks=[
+   ['Contas',r.confirmed+' de '+r.accounts.length+' conferidas',r.accounts.length>0&&r.confirmed===r.accounts.length,'account'],
+   ['Pendências',pending?pending+' por tratar':'Tudo tratado',!pending,'alert'],
+   ['Proteção do mês',r.closed?'Fechado':'Aberto',r.closed,'lock'],
+  ];
+  const status=r.closed?'Fechado':r.future?'Por iniciar':r.ready?'Pronto a fechar':r.complete?'Por concluir':'Em curso';
+  const summary=document.createElement('div');
+  summary.className='monthly-review-hero';
+  summary.innerHTML=[
+   '<section class="monthly-review-balance '+(result<0?'has-deficit':'')+'"><h3>Balanço do mês</h3><strong class="amount">'+eur(result)+'</strong><p>'+esc(reviewSavingsLabel(totals.income,totals.expense))+'</p>',
+   '<dl><div class="review-income"><dt>'+I('income')+' Receitas</dt><dd class="amount">'+eur(totals.income)+'</dd></div><div class="review-expense"><dt>'+I('expense')+' Despesas líquidas</dt><dd class="amount">'+eur(totals.expense)+'</dd></div>'+
+   (r.adjustments.count?'<div class="monthly-review-adjustments"><dt>Diferenças de conferência</dt><dd class="amount">'+signedReviewAmount(r.adjustments.net)+'</dd></div>':'')+'</dl></section>',
+   '<section class="panel monthly-review-progress"><header><h3>Fecho do mês</h3><span class="monthly-review-status'+(r.closed||r.ready?' is-ready':'')+'">'+status+'</span></header>',
+   '<ul>'+checks.map(([label,value,done,icon])=>'<li><span class="monthly-review-check'+(done?' is-done':'')+'">'+I(done?'check':icon)+'</span><div><strong>'+label+'</strong><span>'+value+'</span></div></li>').join('')+'</ul>',
+   '<button type="button" class="secondary" data-u-route="reviewMonthHub">Ver comparações e fecho <span aria-hidden="true">→</span></button></section>',
+  ].join('');
+  host.append(summary);
+  if(followUp)host.append(followUp);
+
+  const accountRows=r.accounts.map(a=>{
+   const badge=a.confirmed?'<span class="rv-pill is-ok">'+I('check')+'Conferida</span>':
+    a.statement?'<span class="rv-pill is-bad">Diferença '+eur(a.difference)+'</span>':
+    '<span class="rv-pill is-wait">Por conferir</span>';
+   const statement=r.closed||r.future?'<p class="monthly-review-recorded">Saldo indicado <b class="amount">'+(a.statement?eur(a.statement.actual):'—')+'</b></p>':
+    '<form data-review-account="'+esc(a.id)+'"><input name="statementBalance" type="number" step="0.01" required placeholder="Saldo real (€)" aria-label="Saldo real na data indicada · '+esc(a.name)+'" value="'+(a.statement?esc(a.statement.actual):'')+'"><button type="submit" class="secondary">'+(a.confirmed?'Atualizar':'Conferir')+'</button><span data-review-difference role="status"></span></form>';
+   return '<article class="rv-account '+(a.confirmed?'is-confirmed':a.statement?'has-difference':'is-pending')+'"><div class="monthly-review-account-name"><span class="monthly-review-account-icon">'+I('account')+'</span><div><h4>'+esc(a.name)+'</h4>'+badge+'</div></div><div class="monthly-review-calculated"><span>Saldo calculado</span><strong class="amount'+(a.expected<0?' review-expense':'')+'">'+eur(a.expected)+'</strong></div>'+statement+'</article>';
+  }).join('');
+  const entries=F.expenseEntries(data,month),categories=new Map();
+  for(const entry of entries){
+   const name=String(entry.category||'Outros').split(' / ')[0];
+   categories.set(name,F.money((categories.get(name)||0)+entry.amount));
+  }
+  const ordered=[...categories].sort((a,b)=>b[1]-a[1]);
+  const max=Math.max(1,...ordered.map(([,value])=>value));
+  const categoriesMarkup=ordered.map(([name,value],index)=>'<button type="button" class="monthly-review-category" data-u-category="'+esc(name)+'" style="--category-color:'+ReportAnalysis.color(index)+'"><span>'+esc(name)+'</span><strong class="amount">'+eur(value)+'</strong><i aria-hidden="true" style="--share:'+Math.max(0,value/max*100)+'%"></i></button>').join('');
+  const workflow=document.createElement('div');
+  workflow.id='reviewWorkflow';
+  workflow.className='monthly-review-workflow';
+  workflow.innerHTML=
+   '<section class="panel monthly-review-sheet u-review-accounts"><header class="monthly-review-section-head"><div><h3>Conferência de contas</h3><p>'+esc(r.future?'Este mês ainda não começou.':dateLabel(r.date)+(r.complete?' · Saldo de fim do mês':' · Saldo até hoje'))+'</p></div><span class="monthly-review-count">'+r.confirmed+' / '+r.accounts.length+'</span></header><div class="monthly-review-account-list">'+(accountRows||'<p class="monthly-review-empty">Ainda não tens contas para conferir.</p>')+'</div>'+
+   (r.complete&&!r.closed&&r.accounts.length?'<div class="monthly-review-account-close"><p id="reviewAccountCloseStatus"></p><button id="reviewAccountClose" type="button" class="primary" aria-describedby="reviewAccountCloseStatus">Fechar mês</button></div>':'')+'</section>'+
+   '<section class="panel monthly-review-sheet u-review-pending"><header class="monthly-review-section-head"><h3>Pendências do mês</h3><span class="monthly-review-count">'+pending+'</span></header>'+
+   (pending?'<ul class="monthly-review-pending-list">'+inbox.active.slice(0,5).map((item,index)=>'<li><div><strong>'+esc(item.title)+'</strong><small>'+esc(item.detail||'')+'</small></div>'+cmd(ReviewUI.actionLabel(item),'review-resolve',String(index))+'</li>').join('')+'</ul>':'<p class="monthly-review-empty">'+I('check')+' Sem pendências ativas.</p>')+
+   (pending?link(pending>5?'Ver todas as '+pending+' pendências':'Abrir pendências','inboxHub'):'')+'</section>'+
+   '<section class="panel monthly-review-sheet monthly-review-categories"><header class="monthly-review-section-head"><h3>Despesas por categoria</h3></header><div id="unifiedReviewCategories">'+(categoriesMarkup||'<p class="monthly-review-empty">Sem despesas registadas neste mês.</p>')+'</div></section>';
+  host.append(workflow);
+  const accounts=new Map(r.accounts.map(account=>[String(account.id),account]));
+  const drafts=reviewBalanceDrafts(r);
+  const close=$('#reviewAccountClose',workflow),statusMessage=$('#reviewAccountCloseStatus',workflow);
+  const updateClose=()=>{
+   if(!close)return;
+   const plan=ReconciliationModel.monthClosePlan(r,draftBalanceValues(drafts));
+   close.disabled=!plan.ready;
+   close.textContent=plan.ready&&plan.adjustments.length?closeWithBalancesLabel:'Fechar mês';
+   statusMessage.textContent=plan.ready?(plan.adjustments.length?'Revê os acertos antes de fechar.':'Os saldos estão prontos para o fecho.'):plan.blockers.join(' ');
   };
-  for(const button of $$('[data-review-topic]',host))button.onclick=()=>choose(button.dataset.reviewTopic);
-  choose(state().reviewTopic);
+  if(close)close.onclick=()=>{
+   const balances=draftBalanceValues(drafts);
+   confirmReviewClose(ReconciliationModel.monthClosePlan(r,balances),balances);
+  };
+  for(const formEl of $$('[data-review-account]',workflow)){
+   const id=formEl.dataset.reviewAccount,account=accounts.get(id),input=$('input',formEl),feedback=$('[data-review-difference]',formEl);
+   const showDifference=()=>{
+    feedback.textContent=input.validity.valid?'Diferença: '+signedReviewAmount(F.money(input.valueAsNumber-account.expected)):'';
+   };
+   if(drafts.has(id)){
+    input.value=drafts.get(id).raw;
+    if(input.value===input.defaultValue&&!input.validity.badInput)drafts.delete(id);
+    else showDifference();
+   }
+   input.oninput=()=>{
+    if(input.value===input.defaultValue&&!input.validity.badInput)drafts.delete(id);
+    else drafts.set(id,{raw:input.value,actual:input.validity.valid?input.valueAsNumber:null});
+    showDifference();
+    updateClose();
+   };
+   formEl.onsubmit=event=>{
+    event.preventDefault();
+    const actual=input.valueAsNumber;
+    if(!formEl.reportValidity()||!Number.isFinite(actual))return;
+    commit(()=>{
+     if(data.closedMonths.includes(r.month))throw Error('Reabre o mês antes de conferir.');
+     FinancePlus.reconcile(data,account.id,r.date,actual,false);
+    },'Conferência registada.');
+   };
+  }
+  updateClose();
+ }
+
+ function reviewComparison(host,r,totals,prevMonth,followUp){
+  const references=[['Mês anterior',prevMonth],['Mesmo mês do ano anterior',dashboardMonthOffset(month,-12)]];
+  const markers=[['Mês selecionado',month,totals,true],...references.map(([label,key])=>[label,key,totalsFor(key),data.transactions.some(row=>row.date.startsWith(key)&&['income','expense'].includes(row.type))])];
+  const periods=document.createElement('section');
+  periods.className='panel monthly-review-sheet monthly-review-periods';
+  periods.innerHTML='<header class="monthly-review-section-head"><div><h3>Comparação de períodos</h3>'+
+   (r.future?'<p>Este mês ainda não começou.</p>':r.complete?'':'<p>Mês em curso · comparação parcial</p>')+'</div></header><div class="monthly-review-period-grid">'+
+   markers.map(([label,key,values,recorded],index)=>{
+    const balance=F.money(values.income-values.expense);
+    return '<article class="'+(index===0?'is-current':'')+'"><div><span>'+label+'</span><h4>'+esc(monthLabel(key))+'</h4></div>'+
+     (recorded?'<dl><div class="review-income"><dt>Receitas</dt><dd class="amount">'+eur(values.income)+'</dd></div><div class="review-expense"><dt>Despesas líquidas</dt><dd class="amount">'+eur(values.expense)+'</dd></div><div class="'+(balance<0?'review-expense':balance>0?'review-income':'')+'"><dt>Balanço</dt><dd class="amount">'+eur(balance)+'</dd></div></dl>':'<p class="monthly-review-empty">Sem registos para comparar.</p>')+'</article>';
+   }).join('')+'</div>';
+  host.append(periods);
+  if(followUp)host.append(followUp);
+  const comparison=document.createElement('div');
+  comparison.className='monthly-review-comparison-grid';
+  comparison.innerHTML='<section id="analysisComparisons" class="panel monthly-review-sheet"></section>';
+  host.append(comparison);
+  ExperienceUI.renderAnalysis($('#analysisComparisons',comparison));
+  mount('reviewMonthHub',comparison);
+
+  const close=document.createElement('section');
+  const balances=draftBalanceValues(reviewBalanceDrafts(r));
+  const closePlan=ReconciliationModel.monthClosePlan(r,balances);
+  const ready=closePlan.ready;
+  const status=r.closed?'Mês protegido':ready?'Pronto a fechar':'Fecho do mês';
+  const explanation=r.closed?'O mês está protegido contra alterações.':!ready?'':closePlan.adjustments.length?'Revê os acertos necessários para fechar o mês.':'Os saldos estão prontos para o fecho.';
+  close.className='panel monthly-review-sheet monthly-review-close';
+  close.innerHTML='<div><h3>'+status+'</h3>'+(explanation?'<p>'+explanation+'</p>':'<ul id="reviewCloseReason">'+closePlan.blockers.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>')+'</div>'+
+   '<div class="monthly-review-close-actions">'+(!ready&&!r.closed&&!r.future?'<button type="button" class="secondary" data-u-route="weeklyHub">Conferir contas</button>':'')+
+   '<button id="reviewCloseMonth" type="button" class="'+(r.closed?'secondary':'primary')+'"'+(!r.closed&&!ready?' disabled aria-describedby="reviewCloseReason"':'')+'>'+I(r.closed?'lock':'check')+(r.closed?'Reabrir mês':closePlan.ready&&closePlan.adjustments.length?closeWithBalancesLabel:'Fechar mês')+'</button></div>';
+  $('#reviewCloseMonth',close).onclick=()=>{
+   if(r.closed||(r.ready&&!balances.size))promptMonthClose(r.month);
+   else confirmReviewClose(closePlan,balances);
+  };
+  host.append(close);
+ }
+
+ function review(){
+  const host=$('#weeklyHub'),r=currentMonthReview(),totals=totalsFor(month);
+  const prevMonth=dashboardMonthOffset(month,-1);
+  const comparison=state().reviewTopic==='comparison';
+  const weeklyBody=$('#weeklyReviewBody',host);
+  if(weeklyBody)parked.append(weeklyBody);
+  for(const id of ['insights','reviewMonthHub']){
+   const node=source(id);
+   if(node)parked.append(node);
+  }
+  host.classList.add('u-review','monthly-review');
+  host.dataset.reviewTopic=comparison?'comparison':'overview';
+  host.innerHTML='<header class="monthly-review-masthead"><div><p>Revisão e análise</p><h2 tabindex="-1">'+(comparison?'Comparações e fecho':'Resumo e conferência')+'</h2></div><div class="monthly-review-period"><label>Mês<input id="reviewMonthPicker" type="month" value="'+esc(month)+'"></label></div></header>';
+  period(host,'reviewMonthPicker');
+  splitPeriod(host,'reviewMonthPicker','da revisão');
+  const followUp=reviewFollowUp(prevMonth);
+  if(comparison)reviewComparison(host,r,totals,prevMonth,followUp);
+  else reviewOverview(host,r,PlanningFinance.reviewInbox(data,month),totals,followUp);
  }
  function planRecords(){const expenses=data.budgets.length?F.expenseEntries(data,month):[];return data.goals.map(g=>({id:'goal:'+g.id,entity:g,kind:'goal',name:g.name,target:g.target,current:g.current,meta:'Objetivo · '+(g.deadline?'até '+dateLabel(g.deadline):g.planMonths?g.planMonths+' meses':'Sem prazo')})).concat(data.reserves.map(g=>({id:'reserve:'+g.id,entity:g,kind:'reserve',name:g.name,target:g.target,current:g.saved,meta:'Reserva · '+(g.months||12)+' meses'})),data.budgets.map(g=>{const budget=FinancePlus.budgetAt(data,g,month);return{id:'budget:'+g.id,entity:g,kind:'budget',name:g.category,target:budget.available,current:F.money(expenses.filter(t=>F.categoryMatches(t.category,g.category)).reduce((n,t)=>n+t.amount,0)),meta:'Orçamento · '+monthLabel(month)};}));}
  function expandSection(node){
@@ -494,7 +790,7 @@
     </div>`:'<p class="muted u-inv-rec-ok">Sem transferências pendentes nem pares por confirmar.</p>'}
    </div>
   </section>`;
-  const drawList=list=>'<div class="wl-record-list">'+list.map(r=>'<article data-u-wealth="'+esc(r.id)+'" data-kind="'+r.kind+'" class="wl-record'+(s.wealthId===r.id?' is-selected':'')+'"><span class="wl-kind-badge kind-'+r.kind+'">'+I(INVENTORY_LOOK[r.kind][1])+'</span><div class="wl-record-main"><button type="button" class="u-record-button" aria-pressed="'+(s.wealthId===r.id)+'">'+esc(r.name)+'</button><small>'+INVENTORY_KINDS[r.kind]+' · '+esc(r.meta)+' · '+(F.validDate(r.date)?dateLabel(r.date):'sem data')+'</small></div><div class="wl-record-side"><strong class="amount'+(r.value<0?' negative':'')+'">'+eur(r.value)+'</strong><span class="wl-status'+(/Por conferir|Em dívida/.test(r.status)?' is-pending':/Arquivada|Liquidado/.test(r.status)?' is-muted':'')+'">'+esc(r.status)+'</span></div></article>').join('')+'</div>'+(!list.length?'<div class="wl-empty">'+I('search')+'<strong>Sem registos</strong><p>'+(s.wealthSearch?'Experimenta outro nome.':'Não há registos neste filtro.')+'</p></div>':'')+'<footer>'+list.length+' '+(list.length===1?'registo':'registos')+' · Seleciona um registo para ver e gerir o respetivo histórico.</footer>';
+  const drawList=list=>'<div class="wl-record-list">'+list.map(r=>'<article data-u-wealth="'+esc(r.id)+'" data-kind="'+r.kind+'" class="wl-record'+(s.wealthId===r.id?' is-selected':'')+'"><span class="wl-kind-badge kind-'+r.kind+'">'+(r.kind==='account'?ProviderIcons.accountHtml(r.name):I(INVENTORY_LOOK[r.kind][1]))+'</span><div class="wl-record-main"><button type="button" class="u-record-button" aria-pressed="'+(s.wealthId===r.id)+'">'+esc(r.name)+'</button><small>'+INVENTORY_KINDS[r.kind]+' · '+esc(r.meta)+' · '+(F.validDate(r.date)?dateLabel(r.date):'sem data')+'</small></div><div class="wl-record-side"><strong class="amount'+(r.value<0?' negative':'')+'">'+eur(r.value)+'</strong><span class="wl-status'+(/Por conferir|Em dívida/.test(r.status)?' is-pending':/Arquivada|Liquidado/.test(r.status)?' is-muted':'')+'">'+esc(r.status)+'</span></div></article>').join('')+'</div>'+(!list.length?'<div class="wl-empty">'+I('search')+'<strong>Sem registos</strong><p>'+(s.wealthSearch?'Experimenta outro nome.':'Não há registos neste filtro.')+'</p></div>':'')+'<footer>'+list.length+' '+(list.length===1?'registo':'registos')+' · Seleciona um registo para ver e gerir o respetivo histórico.</footer>';
   root.innerHTML=title('Património · Inventário','Contas, créditos, bens e investimentos com conferência e histórico integrados.',
    '<button type="button" class="secondary" id="toggleInventoryReconcile" aria-expanded="'+showReconcile+'">'+I('check')+'Conferência global'+(reconcileAlerts?' ('+reconcileAlerts+')':'')+'</button>'+
    '<details class="u-add-menu"><summary class="primary">'+I('plus')+'Adicionar</summary><div>'+cmd('Conta','account')+cmd('Crédito','debt')+cmd('Bem','life-asset')+cmd('Investimento','life-holding')+cmd('Operação de investimento','life-trade')+'</div></details>')+
@@ -504,7 +800,7 @@
     const accDiag=diag.accounts.find(x=>String(x.id)===String(a.id)||x.name===a.name);
     const reconciliations=(accDiag?.reconciliations||[]).slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||''))).slice(0,8);
     const tx=data.transactions.filter(t=>t.account===a.name||t.targetAccount===a.name).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
-    body.innerHTML='<p>'+esc(r.meta)+'</p><div class="u-inspector-value"><span>Saldo atual</span><strong class="amount">'+eur(r.value)+'</strong></div><dl><div><dt>Estado</dt><dd>'+esc(r.status)+'</dd></div><div><dt>Última conferência</dt><dd>'+(F.validDate(r.date)?dateLabel(r.date):'Não registada')+'</dd></div><div><dt>Saldo inicial</dt><dd>'+eur(a.openingBalance||0)+'</dd></div><div><dt>Diferença de extrato</dt><dd>'+(accDiag?.statementDifference?eur(accDiag.statementDifference):'0,00 €')+'</dd></div></dl><div class="u-actions">'+cmd('Conferir saldo','reconcile',a.id,true)+'<button type="button" class="secondary" data-inv-transfer>Transferir</button>'+cmd('Editar','account',a.id)+cmd(a.archived?'Reativar conta':'Arquivar conta','archive',a.id)+'<button type="button" class="secondary danger" data-action="delete-account" data-id="'+esc(a.id)+'">Apagar</button></div>'+
+    body.innerHTML='<p>'+esc(r.meta)+'</p><div class="u-inspector-value"><span>Saldo atual</span><strong class="amount">'+eur(r.value)+'</strong></div><dl><div><dt>Estado</dt><dd>'+esc(r.status)+'</dd></div><div><dt>Última conferência</dt><dd>'+(F.validDate(r.date)?dateLabel(r.date):'Não registada')+'</dd></div><div><dt>Saldo inicial</dt><dd>'+eur(a.openingBalance||0)+'</dd></div><div><dt>Diferença de extrato</dt><dd>'+(accDiag?.statementDifference?eur(accDiag.statementDifference):'0,00 €')+'</dd></div></dl><div class="u-actions u-inv-account-actions"><button type="button" class="primary" data-action="reconcile" data-id="'+esc(a.id)+'">'+I('check')+'<span>Conferir saldo</span></button><button type="button" class="secondary" data-inv-transfer>'+I('transfer')+'<span>Transferir</span></button><button type="button" class="secondary" data-action="account" data-id="'+esc(a.id)+'">'+I('edit')+'<span>Editar</span></button>'+'<details class="u-add-menu u-inventory-account-menu"><summary aria-label="Mais opções da conta" title="Mais opções da conta">'+I('more')+'</summary><div><button type="button" class="secondary" data-name-icon="'+esc(a.name)+'">Editar ícone</button>'+cmd(a.archived?'Reativar conta':'Arquivar conta','archive',a.id)+'<button type="button" class="secondary danger" data-action="delete-account" data-id="'+esc(a.id)+'">Apagar conta</button></div></details></div>'+
      '<h4>Histórico de conferências ('+reconciliations.length+')</h4>'+(reconciliations.length?'<div class="u-table-scroll u-inv-hist-scroll"><table class="u-table"><thead><tr><th>Data</th><th>Extrato</th><th>Diferença</th></tr></thead><tbody>'+reconciliations.map(rec=>'<tr><td>'+dateLabel(rec.date)+'</td><td class="amount">'+eur(rec.actual??0)+'</td><td class="amount">'+eur(rec.difference??0)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="muted">Ainda sem conferências de extrato nesta conta.</p>')+
      '<h4>Movimentos recentes ('+tx.length+')</h4>'+(tx.length?'<div class="u-table-scroll u-inv-hist-scroll"><table class="u-table"><tbody>'+tx.map(t=>'<tr><td>'+dateLabel(t.date)+'</td><td>'+cmd(t.description,'edit-tx',t.id)+'</td><td class="amount">'+eur(t.type==='expense'?-t.amount:t.type==='adjustment'?t.delta:t.amount)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="muted">Sem movimentos nesta conta.</p>');
     $('[data-inv-transfer]',body)?.addEventListener('click',()=>transferForm(a.name));
@@ -559,47 +855,61 @@ const heading=$('.data-inbox-heading h2',inbox);if(heading?.firstChild?.nodeType
   const edits=readImportEdits();for(const node of dataSources.values())if(node)parked.append(node);const deviceName=$('#backupDeviceName')?.closest('label');if(deviceName&&!backupExtras.includes(deviceName))backupExtras.push(deviceName);for(const node of backupExtras)parked.append(node);
   $$(':scope>.data-hub-head,:scope>.data-hub-tabs,:scope>.data-hub-body',host).forEach(n=>n.hidden=true);
   const pendingImports=PlanningFinance.importWork(data),dtImports=pendingImports.prepared+pendingImports.statementLines;
-  const dtInbox=PlanningFinance.reviewInbox(data,month).active.length,personalRules=PracticalFinance.state(data).rules.length,dtRules=personalRules+data.rules.length,dtDocs=(()=>{try{return window.DossiersFinance?.pdfCatalog?DossiersFinance.pdfCatalog(data).length:(data.transactions||[]).filter(t=>t.attachment).length;}catch{return 0;}})();
-  const dtQuality=(()=>{try{return LifeFinance.quality(data).score+'%';}catch{return 'OK';}})();
-   const taskButton=(task,icon,label,value)=>{
-    const active=s.task===task;
-    return '<button type="button" class="secondary" data-u-task="'+task+'" aria-current="'+(active?'page':'false')+'">'+I(icon)+'<span>'+label+'</span><small>'+value+'</small></button>';
-   };
-   root.innerHTML='<header class="dt-head"><h2>Dados</h2></header><nav class="dt-compact-nav" aria-label="Tarefas dos dados">'+taskButton('inbox','alert','A tratar',dtInbox)+taskButton('imports','upload','Importações',dtImports)+taskButton('rules','recurring','Regras',dtRules)+taskButton('documents','document','Comprovativos',dtDocs)+taskButton('quality','shield','Qualidade dos dados',dtQuality)+'</nav><div class="u-task-content"></div>';
+  const [taskRoute,taskLabel]=dataPages.find(([, ,id])=>id===s.task)||dataPages[0];
+  root.innerHTML='<header class="dt-head"><div class="casa-pane-title"><span class="casa-page-icon">'+I(destinationIcons[taskRoute])+'</span><div><span class="dt-area-label">Dados</span><h2 tabindex="-1">'+esc(taskLabel)+'</h2></div></div></header><div class="u-task-content"></div>';
   if(!taskItems.some(([id])=>id===s.task))s.task='inbox';if(s.task==='rules')window.PracticalUI?.renderRules();if(s.task==='documents'||s.task==='quality')window.LifeUI?.flushVisible?.();const content=$('.u-task-content',root),node=dataSources.get(s.task);if(node){node.hidden=false;node.classList.add('u-source');content.append(node);}
   if(s.task==='backup')mountBackupSections(content);
   if(s.task==='imports'){renderingImport=true;try{renderReview();WorkflowsUI.render();restoreImportEdits(edits);imports();compactImportExtras();
-   const toolbar=document.createElement('nav');
+   const toolbar=document.createElement('div');
    toolbar.className='eq-design-tabs';toolbar.setAttribute('aria-label','Estado das importações');
-   toolbar.innerHTML='<button type="button" class="secondary" data-import-tab="pending">Por rever</button><button type="button" class="secondary" data-import-tab="done">Concluídos</button><button type="button" class="secondary" data-import-tab="ignored">Ignorados</button>';
+   toolbar.setAttribute('role','group');
+   toolbar.innerHTML='<button type="button" class="secondary" data-import-tab="pending">Por rever ('+dtImports+')</button><button type="button" class="secondary" data-import-tab="history">Histórico</button>';
+   const pendingEmpty=document.createElement('p');
+   pendingEmpty.className='panel';
+   pendingEmpty.textContent='Sem importações por rever.';
+   content.append(pendingEmpty);
    const apply=()=>{
     const selected=s.importTab||'pending';
-    for(const button of toolbar.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.importTab===selected));
+    const history=selected==='history';
+    for(const button of $$('[data-import-tab]',toolbar))button.setAttribute('aria-pressed',String(button.dataset.importTab===selected));
+    const clear=$('.dt-clear-imports',toolbar);
+    if(clear)clear.hidden=history;
     const review=source('review'), statements=$('#statementWorkbench',review), layout=$('.review-layout',review), extras=$('.u-import-extras',review);
-    layout.hidden=selected!=='pending';
-    extras.hidden=selected!=='pending';
+    layout.hidden=history||!pendingImports.prepared;
+    pendingEmpty.hidden=history||dtImports>0;
+    extras.hidden=!history;
     if(!statements)return;
-    statements.hidden=false;
+    statements.hidden=!history&&!pendingImports.statementLines&&!pendingImports.prepared;
     const statementContent=$('.complete-content',statements);
     let register=$('.import-statement-register',statements);
     if(!register){
      register=document.createElement('div');register.className='eq-design-split import-statement-register';
-     register.innerHTML='<div><label>Pesquisar lote<input type="search" placeholder="Nome do extrato"></label><div class="u-table-scroll"><table class="u-table"><thead><tr><th>Lote</th><th>Linhas</th><th>Data</th></tr></thead><tbody></tbody></table></div></div><div class="import-statement-detail"></div>';
+     register.innerHTML='<div><div class="import-history-filters"><label>Pesquisar extrato<input type="search" placeholder="Nome do extrato"></label><label class="import-history-state">Linhas<select><option value="all">Concluídas e ignoradas</option><option value="done">Concluídas</option><option value="ignored">Ignoradas</option></select></label></div><div class="u-table-scroll"><table class="u-table"><thead><tr><th>Extrato</th><th>Linhas</th><th>Data</th></tr></thead><tbody></tbody></table></div></div><div class="import-statement-detail"></div>';
      statementContent.append(register);
     }
     const table=$('tbody',register), search=$('input',register), detail=$('.import-statement-detail',register);
+    const filter=$('select',register);
+    filter.value=s.importHistoryFilter||'all';
+    filter.closest('label').hidden=!history;
+    filter.onchange=()=>{s.importHistoryFilter=filter.value;apply();};
+    search.value=history?s.importHistoryQuery||'':s.importPendingQuery||'';
+    const show=row=>{
+     if(!history)return row.status==='pending';
+     if(filter.value==='ignored')return row.status==='ignored';
+     if(filter.value==='done')return ['linked','added'].includes(row.status);
+     return row.status!=='pending';
+    };
     const entries=[];
     for(const item of $$('.statement-review',statements)){
      const batch=data.statements.find(s=>String(s.id)===item.dataset.statementId);
-     const show=row=>selected==='pending'?row.status==='pending':selected==='ignored'?row.status==='ignored':['linked','added'].includes(row.status);
      const matched=(batch?.rows||[]).filter(show).length;
      if(item.parentNode!==detail)detail.append(item);
      if(matched)entries.push({item,batch,matched});
      for(const row of $$('.statement-row',item))row.hidden=!show({status:row.dataset.statementStatus});
      for(const actions of $$('.statement-bulk-actions',item))actions.hidden=selected!=='pending';
     }
-    for(const n of $$('.complete-content > .amount',statements))n.hidden=selected!=='pending';
-    for(const n of $$('.complete-content > button:not([data-action=undo-statement])',statements))n.hidden=selected!=='pending';
+    for(const n of $$('.complete-content > .amount',statements))n.hidden=history||!pendingImports.prepared;
+    for(const n of $$('.complete-content > button',statements))n.hidden=history;
     let message=$('.import-stage-empty',statements);
     if(!message){message=document.createElement('p');message.className='import-stage-empty';statements.append(message);}
     const fill=()=>{
@@ -615,16 +925,20 @@ const heading=$('.data-inbox-heading h2',inbox);if(heading?.firstChild?.nodeType
       button.onclick=()=>{s.statementId=entry.batch.id;fill();table.querySelector('[aria-pressed=true]')?.focus();};
       tr.insertCell().append(button);tr.insertCell().textContent=entry.matched;tr.insertCell().textContent=dateLabel(entry.batch.date);
      }
-     message.textContent=entries.length?'Nenhum lote corresponde à pesquisa.':'Sem linhas de extrato neste estado.';
-     message.hidden=list.length>0;
+     message.textContent=entries.length?'Nenhum extrato corresponde à pesquisa.':history?'Sem extratos com linhas neste estado.':'Sem linhas de extrato por rever.';
+     message.hidden=Boolean(list.length)||(!history&&!pendingImports.statementLines);
+     $('.u-table-scroll',register).hidden=!list.length;
     };
-    search.oninput=fill;fill();
+    register.hidden=!history&&!pendingImports.statementLines;
+    search.oninput=()=>{if(history)s.importHistoryQuery=search.value;else s.importPendingQuery=search.value;fill();};
+    fill();
    };
    for(const button of toolbar.querySelectorAll('button'))button.onclick=()=>{s.importTab=button.dataset.importTab;apply();};
    content.prepend(toolbar);apply();
    if(dtImports){
     const clear=document.createElement('button');
     clear.type='button';clear.className='secondary dt-clear-imports';
+    clear.hidden=s.importTab==='history';
     clear.textContent='Retirar pendentes ('+dtImports+')';
     clear.onclick=()=>confirmAction('Retirar pendentes de importação',
      'Registos preparados a retirar: '+pendingImports.prepared+'. Linhas de extrato a marcar como ignoradas: '+pendingImports.statementLines+'. Os movimentos registados e as associações existentes são preservados.',
@@ -634,12 +948,12 @@ const heading=$('.data-inbox-heading h2',inbox);if(heading?.firstChild?.nodeType
      });
     toolbar.append(clear);
    }}finally{renderingImport=false;}}
-  bindTaskNavigation(root,'data-u-task',id=>{s.task=id;dataPage();});
+  navigation();
   InterfaceUI.collectHelp(root);
   enhanceInbox();
   window.ReceiptAssistanceUI?.render();
  }
- function compactImportExtras(){const review=source('review');let extra=$('.u-import-extras',review);if(!extra){extra=document.createElement('details');extra.className='u-import-extras';extra.innerHTML='<summary>Histórico, transferências e extratos guardados</summary>';review.append(extra);}for(const node of $$(':scope>.panel:not(#statementWorkbench)',review))extra.append(node);}
+ function compactImportExtras(){const review=source('review');let extra=$('.u-import-extras',review);if(!extra){extra=document.createElement('details');extra.className='u-import-extras';extra.innerHTML='<summary>Outras ferramentas de revisão</summary>';review.append(extra);}for(const node of $$(':scope>.panel:not(#statementWorkbench)',review))extra.append(node);}
  function readImportEdits(){const s=state();const batch=JSON.stringify(data.pendingImports);if(s.importBatch!==batch){s.importBatch=batch;s.importEdits=new Map();return s.importEdits;}const categories=new Map($$('[data-import-category]').map(n=>[n.dataset.importCategory,n.value])),beneficiaries=new Map($$('[data-import-beneficiary]').map(n=>[n.dataset.importBeneficiary,n.value]));for(const check of $$('[data-import-check]')){const id=check.dataset.importCheck;s.importEdits.set(id,{checked:check.checked,category:categories.get(id),beneficiary:beneficiaries.get(id)});}return s.importEdits;}
  function restoreImportEdits(edits){const categories=new Map($$('[data-import-category]').map(n=>[n.dataset.importCategory,n])),beneficiaries=new Map($$('[data-import-beneficiary]').map(n=>[n.dataset.importBeneficiary,n]));for(const check of $$('[data-import-check]')){const row=edits.get(check.dataset.importCheck);if(!row)continue;if(!check.disabled)check.checked=row.checked;if(categories.has(check.dataset.importCheck)&&row.category!==undefined)categories.get(check.dataset.importCheck).value=row.category;if(beneficiaries.has(check.dataset.importCheck)&&row.beneficiary!==undefined)beneficiaries.get(check.dataset.importCheck).value=row.beneficiary;}updateImportSelection();}
  function imports(){
@@ -660,62 +974,156 @@ const heading=$('.data-inbox-heading h2',inbox);if(heading?.firstChild?.nodeType
    if(!node||!node.textContent.trim())continue;
    if(node.id==='desktopAboutPanel')continue;
    if(node.id==='fileProtection'){parked.append(node);continue;}
-   if(node.id==='maintenanceDataPanel'||$('#backupSettings',node)||node.id==='spacesPortability')continue;
+   if(['maintenanceDataPanel','settingsRestoreCard','spacesPortability'].includes(node.id)||$('#backupSettings',node))continue;
    const text=node.textContent;
    if(/Atalhos|Perguntas frequentes|Como funciona|Configuração inicial/.test(text)){
     parked.append(node);continue;
    }
-   const topic=node.id==='providerIconSettings'||$('#providerIconSettings',node)?'icons':$('.settings-reset-actions',node)?'reset':$('#profileName',node)?'general':/aparência|apresentação|tema|contraste|escala|tamanho|colunas|densidade/i.test(text)?'appearance':/espaços/i.test(text)?'spaces':/categorias|beneficiários/i.test(text)?'categories':'general';
+   const topic=node.id==='providerIconSettings'||$('#providerIconSettings',node)?'icons':node.matches('.beneficiary-settings')?'beneficiaries':$('.settings-reset-actions',node)?'reset':$('#profileName',node)?'general':/aparência|apresentação|tema|contraste|escala|tamanho|colunas|densidade/i.test(text)?'appearance':/espaços/i.test(text)?'spaces':/categorias/i.test(text)?'categories':'general';
    if(!settingsNodes.has(topic))settingsNodes.set(topic,[]);settingsNodes.get(topic).push(node);
   }
  }
  document.addEventListener('click',e=>{if(e.target.closest('#privacyToggle'))$('#settingsPrivacy')?.setAttribute('aria-checked',String(document.body.classList.contains('private-values')));});
+ function settingsCardTitle(heading,icon){
+  if(heading&&!heading.classList.contains('settings-card-title')){
+   heading.classList.add('settings-card-title');
+   heading.insertAdjacentHTML('afterbegin',I(icon));
+  }
+ }
  function appearanceControls(body){
   const p=data.presentation||{theme:'light',density:'comfortable',hiddenMetrics:[]},root=document.createElement('section');root.className='settings-presentation-rows';
   root.innerHTML=[['theme','Tema do programa','Escolhe o fundo que te deixa mais confortável.',[['light','Claro'],['dark','Escuro']]],['density','Densidade da informação','Mais espaço entre elementos ou mais registos à vista.',[['comfortable','Confortável'],['compact','Compacta']]]].map(([field,label,copy,options])=>'<div class="setting-row"><div><h3>'+label+'</h3><p>'+copy+'</p></div><div class="settings-segments" role="group" aria-label="'+label+'">'+options.map(([value,text])=>'<button type="button" data-setting-field="'+field+'" data-setting-value="'+value+'" aria-pressed="'+(p[field]===value)+'">'+text+'</button>').join('')+'</div></div>').join('')+'<div class="setting-row"><div><h3>Ocultar valores nesta sessão</h3><p>O mesmo controlo do olho e do ecrã de entrada. Não altera os dados.</p></div><button type="button" id="settingsPrivacy" role="switch" aria-label="Ocultar valores nesta sessão" aria-checked="'+document.body.classList.contains('private-values')+'"><span></span></button></div>';
+  root.insertAdjacentHTML('afterbegin','<h3>Aspeto e privacidade</h3>');
+  root.insertAdjacentHTML('beforeend','<div class="setting-row"><div><h3>Indicadores do Resumo</h3><p>Escolhe os indicadores que aparecem no Resumo.</p></div>'+cmd('Personalizar','life-presentation')+'</div>');
+  settingsCardTitle($('h3',root),'palette');
   body.prepend(root);for(const b of $$('[data-setting-field]',root))b.onclick=()=>{const field=b.dataset.settingField,value=b.dataset.settingValue;if(!({theme:['light','dark'],density:['comfortable','compact']}[field]||[]).includes(value))return;commit(()=>{data.presentation={...(data.presentation||{theme:'light',density:'comfortable',hiddenMetrics:[]}),[field]:value};});$('[data-setting-field="'+field+'"][data-setting-value="'+value+'"]')?.focus();};
   $('#settingsPrivacy',root).onclick=()=>{$('#privacyToggle').click();$('#settingsPrivacy')?.setAttribute('aria-checked',String(document.body.classList.contains('private-values')));};
-  const advanced=$('[data-action="life-presentation"]',body);if(advanced)advanced.textContent='Indicadores do Resumo';
+  const names=document.createElement('section');
+  names.className='settings-name-directory';
+  names.id='settingsNameDirectory';
+  names.innerHTML='<h3>Nomes e ícones</h3>';
+  settingsCardTitle($('h3',names),'tag');
+  for(const topic of ['beneficiaries','icons'])for(const node of settingsNodes.get(topic)||[]){node.hidden=false;names.append(node);}
+  body.append(names);
+  const shortcuts=document.createElement('nav');shortcuts.className='settings-appearance-shortcuts';shortcuts.setAttribute('aria-label','Acessos em Utilização e aparência');
+  shortcuts.innerHTML=[['Aspeto e privacidade','palette','.settings-presentation-rows'],['Categorias','all','#categoryWorkbench'],['Nomes e ícones','tag','#settingsNameDirectory']].map(([label,icon,target])=>`<button type="button" class="secondary" data-appearance-target="${target}">${I(icon)}${label}</button>`).join('');
+  body.prepend(shortcuts);
+  for(const button of $$('[data-appearance-target]',shortcuts))button.onclick=()=>{
+   const section=$(button.dataset.appearanceTarget,body);
+   const disclosure=section?.querySelector(':scope > .category-workbench-disclosure');
+   if(disclosure)disclosure.open=true;
+   const heading=disclosure?.querySelector('summary')||section?.querySelector('h2,h3');
+   if(!heading)return;
+   heading.tabIndex=-1;section.scrollIntoView({block:'start'});heading.focus({preventScroll:true});
+  };
  }
  function mountBackupSections(body){
   const automatic=$('#fileProtection'),manual=dataSources.get('backup'),reminder=$('#backupReminder'),
     history=$('#backupCenter'),encrypted=$('#encryptedBackupCard'),device=$('#backupDeviceName')?.closest('label');
+  const restore=$('#settingsRestoreCard');
+  const status=document.createElement('section');
+  status.className='settings-backup-status';
+  status.innerHTML='<header><span class="casa-page-icon">'+I('shield')+'</span><h3>Cópias de segurança</h3></header><dl><div><dt>Última cópia registada</dt><dd id="settingsLastBackup"></dd></div><div><dt>Última cópia verificada</dt><dd id="settingsVerifiedBackup"></dd></div><div><dt>Próxima automática</dt><dd id="settingsNextBackup"></dd></div></dl><button type="button" class="primary" id="settingsBackupPrimary">Escolher pasta</button>';
+  body.append(status);
+  $('#settingsBackupPrimary',status).onclick=()=>{
+   const now=$('#backupFileNow'),choose=$('#chooseBackupFolder');
+   (now&&!now.disabled?now:choose)?.click();
+  };
   if(automatic){
    automatic.hidden=false;
+   settingsCardTitle($('h2',automatic),'recurring');
    body.append(automatic);
    if(device)automatic.append(device);
    if(reminder)automatic.append(reminder);
   }
   if(manual){
    manual.hidden=false;
+   manual.classList.add('settings-manual-card');
+   settingsCardTitle($('h2',manual),'expense');
    body.append(manual);
    if(history)manual.append(history);
    if(encrypted)manual.append(encrypted);
   }
+  if(restore){
+   restore.hidden=false;
+   settingsCardTitle($('h2',restore),'history');
+   status.after(restore);
+   const encryptedRestore=$('#restoreEncryptedBackup');
+   if(encryptedRestore)$('.settings-data-command-grid',restore).append(encryptedRestore);
+  }
   FeatureUI.renderBackupReminder();
  }
+ function settingsSpaceCard(node){
+  const heading=$('h2',node);
+  if($('#profileName',node)){
+   node.classList.add('settings-profile-card');
+   settingsCardTitle(heading,'account');
+  }
+  if(node.matches('.space-settings')){
+   settingsCardTitle(heading,'database');
+   let active=$('.settings-active-space',node);
+   if(!active){
+    active=document.createElement('div');
+    active.className='settings-active-space';
+    active.innerHTML=I('check')+'<div><span>Espaço ativo</span><strong></strong></div>';
+    heading.after(active);
+    const description=$(':scope>p',node);
+    if(description)description.textContent='Gere este espaço e move registos entre espaços. Para eliminar o espaço ativo, tem de existir outro.';
+   }
+   $('strong',active).textContent=LifeUI.activeSpace()?.name||'Pessoal';
+  }
+ }
  function settings(){
-  discoverSettings();discoverDataSources();for(const nodes of settingsNodes.values())for(const node of nodes)parked.append(node);for(const id of ['settingsBackupGrid','backupReminder']){const n=document.getElementById(id);if(n&&!backupExtras.includes(n))backupExtras.push(n);}for(const topic of ['backup','update']){const node=dataSources.get(topic);if(node)parked.append(node);}const deviceName=$('#backupDeviceName')?.closest('label');if(deviceName&&!backupExtras.includes(deviceName))backupExtras.push(deviceName);for(const node of backupExtras)parked.append(node);
+  discoverSettings();discoverDataSources();for(const nodes of settingsNodes.values())for(const node of nodes)parked.append(node);for(const id of ['settingsBackupGrid','backupReminder']){const n=document.getElementById(id);if(n&&!backupExtras.includes(n))backupExtras.push(n);}for(const topic of ['backup','update']){const node=dataSources.get(topic);if(node)parked.append(node);}const restore=$('#settingsRestoreCard');if(restore)parked.append(restore);const deviceName=$('#backupDeviceName')?.closest('label');if(deviceName&&!backupExtras.includes(deviceName))backupExtras.push(deviceName);for(const node of backupExtras)parked.append(node);
   const host=$('#settings'),s=state();host.classList.add('u-settings');let root=$('#unifiedSettings',host);if(!root){root=document.createElement('div');root.id='unifiedSettings';host.prepend(root);}root.className='u-settings-overview u-settings-workspace';$$(':scope>.section-head,:scope>.settings-grid',host).forEach(n=>n.hidden=true);
-  const groups=[['general','O teu espaço','Perfil e espaços financeiros.',['general','spaces','reset']],['appearance','Utilização e aparência','Tema, privacidade, categorias e ícones.',['appearance','categories','icons']],['backup','Backup e Atualização','Guardar, recuperar e atualizar.']];
-  root.innerHTML='<aside class="u-task-nav"><h2>Definições</h2><nav class="u-settings-jumps" aria-label="Grupos das definições">'+groups.map(([id,label,copy])=>'<button type="button" class="secondary st-nav" data-u-settings="'+id+'">'+I({general:'account',appearance:'palette',backup:'shield',guides:'help'}[id]||'gear')+'<span><b>'+label+'</b><small>'+copy+'</small></span></button>').join('')+'</nav></aside><div class="u-settings-content"></div>';
-  for(const [id,label,copy,topics]of groups){const section=document.createElement('section');section.className='settings-topic-group';section.dataset.settingsGroup=id;const details=document.createElement('div');details.className='settings-group-details';details.innerHTML='<header class="settings-page-heading"><span class="settings-overline">Preferências</span><h2>'+label+'</h2><p>'+copy+'</p></header><div class="settings-topic-cards"></div>';section.append(details);$('.u-settings-content',root).append(section);const body=$('.settings-topic-cards',details);const append=node=>{if(!node)return;node.hidden=false;body.append(node);};
+  const automatic=$('#fileProtection');
+  if(automatic)parked.append(automatic);
+  const groups=[
+   {id:'general',label:'O teu espaço',copy:'Gere o teu perfil e os espaços onde guardas os registos.',icon:'account',topics:['general','spaces','reset']},
+   {id:'appearance',label:'Utilização e aparência',copy:'Personaliza a apresentação e organiza categorias, nomes e ícones.',icon:'palette',topics:['appearance','categories']},
+   {id:'backup',label:'Backup e Atualização',copy:'Guarda cópias, recupera dados e mantém o Equilíbrio atualizado.',icon:'shield'},
+  ];
+  root.innerHTML='<aside class="u-task-nav"><h2>Definições</h2><nav class="u-settings-jumps" aria-label="Grupos das definições">'+groups.map(({id,label,icon})=>'<button type="button" class="secondary st-nav" data-u-settings="'+id+'" aria-controls="settings-zone-'+id+'">'+I(icon)+'<span><b>'+label+'</b></span></button>').join('')+'</nav></aside><div class="u-settings-content"></div>';
+  const content=$('.u-settings-content',root);
+  for(const {id,label,copy,topics,icon} of groups){
+   const section=document.createElement('section');
+   section.id='settings-zone-'+id;
+   section.className='settings-topic-group';
+   section.dataset.settingsGroup=id;
+   section.setAttribute('aria-labelledby','settings-title-'+id);
+   section.innerHTML='<div class="settings-group-details"><header class="settings-page-heading"><span class="settings-zone-icon">'+I(icon)+'</span><div><h2 id="settings-title-'+id+'">'+label+'</h2><p>'+copy+'</p></div></header><div class="settings-topic-cards"></div></div>';
+   content.append(section);
+   const body=$('.settings-topic-cards',section);
    if(id==='backup'){
     mountBackupSections(body);
     const update=dataSources.get('update');
     if(update){
      for(const command of $$('#exportData,#importData',update))command.hidden=true;
-     append(update);
-
+     settingsCardTitle($('h2',update),'upload');
+     update.hidden=false;
+     body.append(update);
     }
    }
-   else for(const topic of topics||[])for(const node of settingsNodes.get(topic)||[]){if(topic==='reset')$('details',node)?.setAttribute('open','');append(node);}
+   else for(const topic of topics)for(const node of settingsNodes.get(topic)||[]){
+    if(node.matches('.life-settings'))continue;
+    if(id==='general')settingsSpaceCard(node);
+    if(node.id==='categoryWorkbench')settingsCardTitle($('h2',node),'all');
+    node.hidden=false;
+    body.append(node);
+   }
    if(id==='appearance'){appearanceControls(body);if($('.beneficiary-settings')?.open)window.LifeUI?.renderBeneficiaries?.();}
   }
-  const select=id=>{id=id==='icons'||id==='categories'?'appearance':id==='spaces'?'general':id==='update'?'backup':['help','guides'].includes(id)?'general':id;s.settings=id;for(const group of $$('[data-settings-group]',root)){group.hidden=group.dataset.settingsGroup!==id;}};
-  bindTaskNavigation(root,'data-u-settings',id=>{s.settings=id;select(id);for(const button of $$('[data-u-settings]',root))button.setAttribute('aria-current',button.dataset.uSettings===id?'page':'false');});for(const button of $$('[data-u-settings]',root))button.setAttribute('aria-current',button.dataset.uSettings===s.settings?'page':'false');
-  select(s.settings||'general');for(const button of $$('[data-u-settings]',root))button.setAttribute('aria-current',button.dataset.uSettings===s.settings?'page':'false');InterfaceUI.collectHelp(root);
-  if(s.focusUpdate){s.focusUpdate=false;select('backup');$('#maintenanceDataPanel',root)?.scrollIntoView({block:'start'});}
+  const aliases={icons:'appearance',categories:'appearance',spaces:'general',update:'backup',help:'general',guides:'general'};
+  const select=requested=>{
+   const id=aliases[requested]||requested||'general';
+   s.settings=id;
+   for(const group of $$('[data-settings-group]',root))group.hidden=group.dataset.settingsGroup!==id;
+   for(const button of $$('[data-u-settings]',root))button.setAttribute('aria-current',button.dataset.uSettings===id?'page':'false');
+  };
+  bindTaskNavigation(root,'data-u-settings',select);
+  select(s.focusUpdate?'backup':s.settings);
+  InterfaceUI.collectHelp(root);
+  if(s.focusUpdate){s.focusUpdate=false;$('#maintenanceDataPanel',root)?.scrollIntoView({block:'start'});}
  }
  function subscriptions(){
   const dialog=$('#subscriptionsManagerDialog');if(!dialog?.open)return;const s=state(),body=$('.plan-manager-body',dialog),preview=$('#agendaSubscriptionsPreview');
@@ -740,11 +1148,29 @@ const heading=$('.data-inbox-heading h2',inbox);if(heading?.firstChild?.nodeType
  function agenda(){for(const [id,handler] of [['addTransaction3',()=>pendingForm()],['manageRecurring',()=>recurringForm()],['addSalaryRecurring',()=>FeatureUI.recurring('__salary__')]]){const b=document.getElementById(id);if(b)b.onclick=handler;}const services=$('#agendaMonthServices'),sidebar=$('#planner .planner-agenda-sidebar');if(services&&sidebar)sidebar.append(services);if(services){const rows=$$('tbody tr',services);let total=$('.u-services-total',services);if(!total){total=document.createElement('div');total.className='u-services-total';services.append(total);}const forecast=ExperienceFinance.agenda(data,schedule({includeCompletedGenerated:true}),month,'all'),sum=F.money(forecast.rows.filter(p=>p.source==='subscription'||p.subscriptionId).reduce((n,p)=>n+p.amount,0));total.innerHTML='<span>Total previsto no mês</span><strong class="amount">'+eur(sum)+'</strong>';services.classList.add('u-services-card');} }
  function compose(){if(composing||window.equilibrioStartup?.awaitingChoice)return;composing=true;try{navigation();if(view==='weeklyHub')review();if(view==='plansHub')plans();if(view==='wealthMoneyHub')inventory();if(view==='dataHub')dataPage();if(view==='settings')settings();if(view==='planner')agenda();subscriptions();}finally{composing=false;}}
  const oldReview=renderReview;renderReview=()=>{const edits=readImportEdits();oldReview();restoreImportEdits(edits);if(!renderingImport&&view==='dataHub'&&state().task==='imports'){imports();compactImportExtras();}};
- const oldNavigate=navigate;navigate=(v,skip=false)=>{if(!skip)readImportEdits();InterfaceUI.beginRender();try{oldNavigate(canonical(v),skip);}finally{InterfaceUI.endRender();}};
+ const oldNavigate=navigate;
+ navigate=(v,skip=false)=>{
+  if(!skip)readImportEdits();
+  InterfaceUI.beginRender();
+  try{
+   const target=canonical(v,skip);
+   oldNavigate(target,skip);
+   if(!skip&&!$('#modal')?.open){
+    const section=document.getElementById(target);
+    const heading=target==='weeklyHub'?$('#weeklyHub .monthly-review-masthead h2'):
+     target.startsWith('casa')&&section?$$('h2',section).find(h=>h.getClientRects().length):null;
+    if(heading){
+     heading.tabIndex=-1;
+     heading.focus({preventScroll:true});
+     window.scrollTo(0,0);
+    }
+   }
+  }finally{InterfaceUI.endRender();}
+ };
  UILifecycle.register('unified-prepare',{beforeRender:ctx=>{restorePlanPortals();readImportEdits();park();ctx.unifiedTask=state().task;ctx.unifiedNested=composing;composing=true;return()=>{composing=ctx.unifiedNested;};},beforeNavigation:ctx=>{restorePlanPortals();readImportEdits();ctx.unifiedTask=state().task;}},5);
  UILifecycle.register('unified',{afterRender:ctx=>{if(view==='dataHub'&&ctx.unifiedTask)state().task=ctx.unifiedTask;composing=ctx.unifiedNested;compose();},afterNavigation:ctx=>{if(ctx.args[0]==='dataHub')state().task=ctx.unifiedTask;compose();}},20);
  
- const oldDataShow=DataHub.show;DataHub.show=(task,focus=false)=>{if(['backup','update'].includes(task)){state().settings='backup';state().focusUpdate=task==='update';navigate('settings');if(focus)$('[data-u-settings="'+task+'"]')?.focus({preventScroll:true});return;}if(['inbox','quality'].includes(task))oldDataShow(task,false);state().task=task==='rules'||task==='quality'?task:'inbox';if(view==='dataHub')dataPage();if(focus)$('[data-u-task="'+state().task+'"]')?.focus({preventScroll:true});};
+ const oldDataShow=DataHub.show;DataHub.show=(task,focus=false)=>{if(['backup','update'].includes(task)){state().settings='backup';state().focusUpdate=task==='update';navigate('settings');if(focus)$('[data-u-settings="'+task+'"]')?.focus({preventScroll:true});return;}if(['inbox','quality'].includes(task))oldDataShow(task,false);state().task=task==='rules'||task==='quality'?task:'inbox';if(view==='dataHub')dataPage();if(focus)$(' #unifiedData .dt-head h2')?.focus({preventScroll:true});};
  const oldOpen=PlanningManagerUI.openSubscriptions;window.PlanningManagerUI=Object.freeze({...PlanningManagerUI,openSubscriptions:()=>{oldOpen();subscriptions();}});
  document.addEventListener('input',e=>{if(e.target.matches('[data-import-category],[data-import-beneficiary]')){readImportEdits();if(e.target.matches('[data-import-category]')){const row=$$('tr[data-u-import]').find(r=>r.dataset.uImport===e.target.dataset.importCategory);if(row)$('.u-import-category',row).textContent=e.target.value;}}});document.addEventListener('change',e=>{if(e.target.matches('[data-import-check]'))readImportEdits();});
  document.addEventListener('click',e=>{const record=e.target.closest('[data-u-open-record]');if(record){state().wealthId=record.dataset.uOpenRecord;state().wealthKind='all';navigate('wealthMoneyHub');return;}const route=e.target.closest('[data-u-route]');if(route){const target=route.dataset.uRoute;if(['categories','payees'].includes(target)){state().settings='appearance';navigate('settings');const node=target==='categories'?$('#categoryWorkbench'):$('.beneficiary-settings');for(let parent=node;parent&&parent!==document.body;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;node?.scrollIntoView({block:'start'});node?.querySelector('button,input')?.focus({preventScroll:true});return;}navigate(target);return;}if(e.target.closest('[data-u-help]'))InterfaceUI.openHelp();const cat=e.target.closest('[data-u-category]');if(cat){const entries=F.expenseEntries(data,month).filter(t=>F.categoryMatches(t.category,cat.dataset.uCategory));form('Movimentos · '+cat.dataset.uCategory,'<div class="ex-list">'+entries.map(t=>'<div class="attention-row"><span>'+dateLabel(t.date)+' · '+esc(t.description)+(t.splitNote?'<small>'+esc(t.splitNote)+'</small>':'')+'</span><b class="amount">'+eur(t.amount)+'</b>'+cmd('Abrir','edit-tx',t.transactionId||t.id)+'</div>').join('')+'</div>',()=>true,'','Fechar');}const m=e.target.closest('[data-u-month]');if(m){month=m.dataset.uMonth;$('#monthPicker').value=month;render();}});

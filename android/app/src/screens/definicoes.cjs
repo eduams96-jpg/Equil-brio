@@ -3,7 +3,7 @@ const kit = require('../ui/kit.cjs');
 const D = require('../../../../equilibrio/dossiers-model.js');
 
 const THEME_OPTIONS = [{ value: 'auto', label: 'Automático' }, { value: 'light', label: 'Claro' }, { value: 'dark', label: 'Escuro' }];
-const AREAS = [['payments', 'Pagamentos'], ['warranties', 'Garantias'], ['food', 'Alimentos'], ['routines', 'Rotinas'], ['dossiers', 'Dossiês']];
+const AREAS = [['payments', 'Pagamentos'], ['warranties', 'Garantias'], ['routines', 'Rotinas'], ['dossiers', 'Dossiês']];
 const days = n => n + (n === 1 ? ' dia' : ' dias');
 
 function toggle(id, label, detail, on) {

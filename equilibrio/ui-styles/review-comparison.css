@@ -1,0 +1,197 @@
+/* @order 101060 */
+#weeklyHub .monthly-review-comparison-grid > :is(#analysisComparisons, #reviewMonthHub) {
+  display: grid !important;
+  gap: 18px !important;
+  margin: 0 !important;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 26px) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 18px !important;
+  background: var(--paper) !important;
+  box-shadow: none !important;
+}
+/* @order 101061 */
+.monthly-review-comparison-grid #analysisComparisons {
+  container: review-variations / inline-size;
+}
+/* @order 101062 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons > .section-head {
+  align-items: center;
+  margin: 0 !important;
+}
+/* @order 101063 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons > .section-head::after { display: none !important; }
+/* @order 101064 */
+#weeklyHub .monthly-review-comparison-grid :is(#analysisComparisons > .section-head h3, .review-editor-head h3) {
+  margin: 0 !important;
+  color: var(--ink);
+  font-size: 19px !important;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+/* @order 101065 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons > .section-head p {
+  margin-block-start: 4px !important;
+}
+/* @order 101066 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons > .section-head label {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+/* @order 101067 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons > .section-head select {
+  min-height: 36px;
+  max-width: 100%;
+  margin: 0;
+}
+/* @order 101068 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics {
+  gap: 8px !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+/* @order 101069 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics article {
+  gap: 4px;
+  padding: 12px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--surface-soft) 70%, var(--paper)) !important;
+}
+/* @order 101070 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics strong {
+  color: var(--ink);
+  font-size: 18px !important;
+  overflow-wrap: anywhere;
+}
+/* @order 101071 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons > .ex-list { gap: 0 !important; }
+/* @order 101072 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-analysis-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto 8px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px !important;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+/* @order 101073 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-analysis-row::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid var(--muted);
+  border-right: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+}
+/* @order 101074 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-analysis-row small { margin: 0; }
+/* @order 101075 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-analysis-row > strong {
+  font-variant-numeric: tabular-nums;
+}
+/* @order 101076 */
+.monthly-review-comparison-grid .review-conclusions-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+/* @order 101077 */
+.monthly-review-comparison-grid :is(.review-editor-head, .review-closing-forecast) p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* @order 101078 */
+.monthly-review-comparison-grid #reviewMonthHub .monthly-note {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+/* @order 101079 */
+.monthly-review-comparison-grid #reviewMonthHub .monthly-note-fields { display: grid; gap: 12px; }
+/* @order 101080 */
+.monthly-review-comparison-grid #reviewMonthHub .monthly-note label {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 640;
+}
+/* @order 101081 */
+.monthly-review-comparison-grid #reviewMonthHub .monthly-note textarea {
+  display: block;
+  width: 100%;
+  min-height: 75px;
+  resize: vertical;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-soft) 65%, var(--paper));
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+/* @order 101082 */
+#weeklyHub .monthly-review-comparison-grid #reviewMonthHub .review-finish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin: 0;
+}
+/* @order 101083 */
+.monthly-review-comparison-grid .review-closing-forecast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+/* @order 101084 */
+.monthly-review-comparison-grid .review-closing-forecast h3 { margin: 0; font-size: 13px; }
+/* @order 101085 */
+.monthly-review-comparison-grid .review-closing-forecast > strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+/* @order 101086 */
+.monthly-review-comparison-grid .review-related-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+/* @order 101087 */
+#weeklyHub .monthly-review-comparison-grid #reviewMonthHub .review-editor-head {
+  display: grid;
+  gap: 5px;
+}
+/* @order 101088 */
+#weeklyHub .monthly-review-comparison-grid #reviewMonthHub .review-editor-head p { margin: 0; }
+/* @order 101089 */
+#weeklyHub .monthly-review-comparison-grid :is(.ex-metrics strong, .review-closing-forecast > strong) .sensitive-value {
+  color: inherit !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  line-height: inherit !important;
+}
+/* @order 101090 */
+@container review-variations (max-width: 30rem) {
+  #weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  #weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics article {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  #weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics article small { grid-column: 1 / -1; }
+}

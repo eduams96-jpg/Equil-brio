@@ -114,7 +114,7 @@ test('UI Movimentos, Agenda, Resumo e Análises: regressões da v0.34.4',()=>{
  const workspace=fs.readFileSync(path.join(__dirname,'..','workspace.js'),'utf8');
  const features=fs.readFileSync(path.join(__dirname,'..','features-ui.js'),'utf8');
  const index=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
- const casa=fs.readFileSync(path.join(__dirname,'..','casa-ui.js'),'utf8');
+ const casa=fs.readFileSync(path.join(__dirname,'..','casa-complete-ui.js'),'utf8');
  const life=fs.readFileSync(path.join(__dirname,'..','life-ui.js'),'utf8');
  assert.match(workspace,/Beneficiário/);
  assert.match(workspace,/Data · categoria · conta/);

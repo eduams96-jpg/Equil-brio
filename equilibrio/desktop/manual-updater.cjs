@@ -15,6 +15,7 @@ const UPDATE_SIGNATURE_PRIMARY_KEY_ID = 'equilibrio-ed25519-2026-09-r2';
 const UPDATE_SIGNATURE_RECOVERY_KEY_ID = 'equilibrio-ed25519-2026-09-recovery';
 const UPDATE_SIGNATURE_KEY_ID = UPDATE_SIGNATURE_PRIMARY_KEY_ID;
 const UPDATE_TRUSTED_KEYS = Object.freeze({
+  "equilibrio-ed25519-desktop-2026-11": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAw92Xdrm54Ps/daorfaN1C3OxnGcvAJHbmOPagiHY02g=\n-----END PUBLIC KEY-----\n",
   'equilibrio-ed25519-2026-09-r3': `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA+ddYJ6JNsOWUEP/LumjSvxcpwGYdJADlEfOpGaeupws=
 -----END PUBLIC KEY-----`,

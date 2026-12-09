@@ -603,13 +603,13 @@
 /* @order 45899 */
 :is(#casaProducts,#casaStores,#casaPrices) .cat-check input{width:auto}
 /* @order 45900 */
-:is(#casaProducts,#casaStores,#casaPrices) .cat-seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--surface-soft);gap:2px}
+:is(#casaProducts,#casaStores,#casaPrices,#casaMeals,#casaConsumos) .cat-seg{display:inline-flex;flex-wrap:wrap;padding:3px;border-radius:11px;background:var(--surface-soft);gap:2px}
 /* @order 45901 */
-:is(#casaProducts,#casaStores,#casaPrices) .cat-seg button{min-height:32px;padding:5px 13px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:13px;font-weight:600}
+:is(#casaProducts,#casaStores,#casaPrices,#casaMeals,#casaConsumos) .cat-seg button{min-height:32px;padding:5px 13px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
 /* @order 45902 */
 :is(#casaProducts,#casaStores,#casaPrices) .cat-seg button small{font-size:11px;opacity:.75}
 /* @order 45903 */
-:is(#casaProducts,#casaStores,#casaPrices) .cat-seg button.active{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(15,30,40,.12)}
+:is(#casaProducts,#casaStores,#casaPrices,#casaMeals,#casaConsumos) .cat-seg button.active{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(15,30,40,.12)}
 /* @order 45904 */
 #casaProducts .cat-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
 /* @order 45905 */

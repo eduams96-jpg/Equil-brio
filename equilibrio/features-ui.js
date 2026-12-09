@@ -1268,17 +1268,37 @@
   }
   // Explicit render hook; the application owns the only save path and ledger.
   const renderAll = () => window.renderEquilibrio();
-  function lastBackupAge() {
-    const latest = BackupInfo.latestTimestamp(
+  function latestBackupTimestamp() {
+    return BackupInfo.latestTimestamp(
       window.DailyUI?.lastExport?.(key), data.lastBackup,
       window.FinancasDesktopIO?.latestBackupAt?.(), window.FileProtection?.lastForSpace?.(),
     );
+  }
+  function lastBackupAge() {
+    const latest = latestBackupTimestamp();
     return latest === null ? Infinity : Date.now() - latest;
   }
   function renderBackupReminder() {
+    const latest = latestBackupTimestamp();
+    const status = $("#settingsLastBackup");
+    if (status) status.textContent = latest === null
+      ? "Ainda não há uma cópia registada."
+      : new Date(latest).toLocaleString("pt-PT", { dateStyle: "long", timeStyle: "short" });
+    const plan = window.FileProtection?.scheduleStatus?.();
+    const checked = $("#settingsVerifiedBackup"), next = $("#settingsNextBackup"), shortcut = $("#settingsBackupPrimary");
+    const lastVerified = Date.parse(plan?.last || "");
+    const format = time => new Date(time).toLocaleString("pt-PT", { dateStyle: "medium", timeStyle: "short" });
+    if (checked) checked.textContent = Number.isFinite(lastVerified) ? format(lastVerified) : "Ainda sem cópia verificada";
+    if (next) {
+      const interval = plan?.frequency === "weekly" ? 7 * 864e5 : 864e5;
+      const eligibleAt = lastVerified + interval;
+      next.textContent = !plan?.enabled ? "Pasta por ligar" : plan.frequency === "manual" ? "Modo manual" :
+        eligibleAt > Date.now() ? "A partir de " + format(eligibleAt) : "Na próxima verificação";
+    }
+    if (shortcut) shortcut.textContent = plan?.enabled ? "Fazer cópia agora" : "Escolher pasta";
     const reminder = $("#backupReminder");
     if (!reminder) return;
-    const age = lastBackupAge();
+    const age = latest === null ? Infinity : Date.now() - latest;
     reminder.hidden = age < 7 * 86400000;
     reminder.innerHTML = "<div><b>Protege os teus registos</b><span>" +
       (age === Infinity ? "Ainda não há uma cópia de segurança registada." :
@@ -1413,6 +1433,7 @@
   function openHistoryManager(){window.FeatureUI.renderRecovery();if(!historyManager.open)historyManager.showModal();}
   window.PlanningManagerUI=Object.freeze({openSubscriptions:openSubscriptionsManager,openHistory:openHistoryManager,openPlan:openPlanManager});
   const historyButton=document.createElement('button');historyButton.type='button';historyButton.id='openMovementHistory';historyButton.className='secondary';historyButton.textContent='Histórico e recuperação';historyButton.onclick=openHistoryManager;
+  historyButton.title=historyButton.textContent;
   document.querySelector('#transactions .movement-create-actions')?.append(historyButton);
   // A lista mensal fecha a página, depois do contexto das subscrições.
   const wealthMoneyHub = document.createElement("section");
@@ -1596,15 +1617,17 @@
     maintenance.id = "maintenanceDataPanel";
     maintenance.innerHTML = `
       <div class="settings-maintenance-heading">
-        <div><h2>Atualização</h2><p>Instala uma nova versão do Equilíbrio.</p></div>
+        <div><h2>Versão e atualizações</h2><p>Versão em uso <strong id="settingsInstalledVersion"></strong></p></div>
       </div>
+      <p id="desktopUpdateStatus" class="muted" role="status" hidden></p>
       <div id="maintenancePrimaryActions" class="settings-maintenance-actions"></div>`;
+    maintenance.querySelector('#settingsInstalledVersion').textContent = document.body.dataset.build;
     const dataPanel = Array.from(settingsGrid.children).find((el) => el.querySelector?.("#backupSettings"));
     if (dataPanel?.nextSibling) settingsGrid.insertBefore(maintenance, dataPanel.nextSibling);
     else settingsGrid.append(maintenance);
     const primaryActions = maintenance.querySelector("#maintenancePrimaryActions");
     [
-      ["desktopUpdateButton", "Atualizar aplicação", "Instalar uma atualização .fpupdate"],
+      ["desktopUpdateButton", "Atualizar aplicação", "Escolher o ficheiro de atualização (.equpdate)"],
       ["exportData", "Exportar dados", "Guardar uma cópia completa dos teus dados"],
       ["importData", "Restaurar cópia", "Recuperar dados a partir de uma cópia"],
     ].forEach(([id, title, help]) => {
@@ -2044,6 +2067,7 @@
         ? "Pasta ligada"
         : "Pasta desligada"
       : "Não suportado neste navegador";
+    window.FeatureUI?.renderBackupReminder();
   }
   function due() {
     if (prefs.frequency === "manual") return false;
@@ -2207,7 +2231,7 @@
       $("#verifyBackupInput").value = "";
     }
   };
-  window.FileProtection = { saved, lastForSpace };
+  window.FileProtection = { saved, lastForSpace, scheduleStatus: () => ({enabled,frequency:prefs.frequency,last:lastForSpace()}) };
   show();
   if (!nativeBackups && window.showDirectoryPicker) {
     const revision = folderRevision;

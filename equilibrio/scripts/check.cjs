@@ -1,13 +1,21 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const {spawnSync} = require('node:child_process');
 const root=path.resolve(__dirname,'..');
 let count=0;
 for(const dir of [root,path.join(root,'desktop'),path.join(root,'integration'),__dirname,path.join(root,'tests')]){
  for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
   if(!entry.isFile() || !/\.(?:cjs|js)$/.test(entry.name))continue;
-  const result=spawnSync(process.execPath,['--check',path.join(dir,entry.name)],{stdio:'inherit',windowsHide:true});
-  if(result.status!==0)process.exit(result.status||1);count++;
+  const file=path.join(dir,entry.name);
+  try {
+    new vm.Script(fs.readFileSync(file,'utf8'),{filename:file});
+  } catch {
+    // Let Node apply its file-specific parsing rules and print the original error.
+    const result=spawnSync(process.execPath,['--check',file],{stdio:'inherit',windowsHide:true});
+    if(result.status!==0)process.exit(result.status||1);
+  }
+  count++;
  }
 }
 const fail=(message)=>{console.error('CHECK:',message);process.exit(1);};

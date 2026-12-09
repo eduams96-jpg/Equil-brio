@@ -5,14 +5,14 @@ test('Casa loja: preço conferido persiste, talão/stock usam quantidade real e 
  const {d,s,p,id}=fixture();E.updateShopping(d,id,{purchaseOverride:{packages:2,price:1.1},location:'Frigorífico',expiry:'2099-01-01',note:'Promoção'});C.shopping(d,'toggle',{id});
  const loaded=JSON.parse(JSON.stringify(d)),quote=C.quote(loaded,[id]);assert.equal(quote[0].total,2.2);assert.equal(quote[0].items[0].qty,2);
  C.checkout(loaded,{ids:[id],expected:JSON.stringify(quote),batchId:'store',date:F.today()});
- assert.equal(loaded.casa.stock[0].location,'Frigorífico');assert.equal(loaded.casa.stock[0].expiry,'2099-01-01');assert.equal(loaded.casa.stock[0].qty,2);assert.equal(loaded.casa.catalog.find(x=>x.id===p).offers[s].price,1.2);assert.equal(loaded.transactions.length,0);
+ assert.equal(loaded.casa.stock[0].location,'Frigorífico');assert.equal(loaded.casa.stock[0].expiry,undefined);assert.equal(loaded.casa.stock[0].qty,2);assert.equal(loaded.casa.catalog.find(x=>x.id===p).offers[s].price,1.2);assert.equal(loaded.transactions.length,0);
 });
 test('Casa loja: mudar loja elimina preço temporário; não encontrado retira do carrinho sem apagar',()=>{
  const {d,id,other}=fixture();E.updateShopping(d,id,{purchaseOverride:{packages:1,price:.9}});C.shopping(d,'toggle',{id});E.updateShopping(d,id,{notFound:true});assert.equal(d.casa.shopping[0].done,false);assert.equal(d.casa.shopping.length,1);
  E.updateShopping(d,id,{storeId:other});assert.equal(d.casa.shopping[0].purchaseOverride,undefined);C.shopping(d,'toggle',{id});assert.equal(d.casa.shopping[0].notFound,false);assert.equal(C.quote(d,[id])[0].total,4);
 });
 test('Casa loja: valores inválidos e embalagem alterada são recusados sem compra parcial',()=>{
- const {d,id,p,s}=fixture();const before=JSON.stringify(d);for(const input of [{purchaseOverride:{packages:1.5,price:1}},{purchaseOverride:{packages:1,price:-1}},{expiry:'invalida'},{storeId:'missing'}])assert.throws(()=>E.updateShopping(d,id,input));assert.equal(JSON.stringify(d),before);
+ const {d,id,p,s}=fixture();const before=JSON.stringify(d);for(const input of [{purchaseOverride:{packages:1.5,price:1}},{purchaseOverride:{packages:1,price:-1}},{storeId:'missing'}])assert.throws(()=>E.updateShopping(d,id,input));assert.equal(JSON.stringify(d),before);
  E.updateShopping(d,id,{purchaseOverride:{packages:1,price:1}});C.shopping(d,'toggle',{id});C.setOffer(d,p,s,{packageQty:2,price:2});assert.throws(()=>C.quote(d,[id]),/embalagem mudou/);assert.equal(d.casa.purchases.length,0);
 });
 test('Casa listas: artigos livres e produtos reutilizam sem duplicar nem alterar stock',()=>{

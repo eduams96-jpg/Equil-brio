@@ -51,7 +51,7 @@
       details = document.createElement("details");
     details.className = "category-workbench-disclosure";
     details.open = true;
-    details.innerHTML = '<summary><span><b>Categorias e regras</b><small>Subcategorias, arquivo e regras automáticas</small></span></summary>';
+    details.innerHTML = '<summary><span><b>Categorias e subcategorias</b></span></summary>';
     if (title) details.append(title);
     details.append(categoryHost);
     categoryPanel.append(details);
@@ -84,16 +84,34 @@
   window.addEventListener("pagehide", () => release?.());
   const extra = document.createElement("div");
   extra.className = "advanced-search";
-  $("#transactions .movement-table-toolbar").append(extra);
+  const movementToolbar = $("#transactions .movement-table-toolbar");
+  $("#transactions .movement-type-tabs").before(movementToolbar);
+  movementToolbar.append(extra);
   extra.innerHTML =
-    '<details class="value-views"><summary>Valor e vistas guardadas</summary><div class="filter-grid">' +
+    '<details class="value-views"><summary><span data-page-icon="sliders"></span><span class="movement-filters-label">Filtros</span></summary><div class="movement-extra-panel" role="region" aria-labelledby="movementFilterTitle"><header class="movement-filter-header"><div><h3 id="movementFilterTitle">Filtrar movimentos</h3><span data-movement-filter-result role="status"></span></div><button type="button" class="secondary" data-close-movement-filters aria-label="Fechar filtros">×</button></header><div class="movement-filter-body"><h4>Período e apresentação</h4><div class="movement-extra-period"></div><h4 class="movement-filter-values-title">Valor e beneficiário</h4><div class="filter-grid">' +
     field("Valor mínimo", "filterMin", "", "number", "min=0 step=0.01") +
     field("Valor máximo", "filterMax", "", "number", "min=0 step=0.01") +
-    "</div>" +
-    '<div class="advanced-search-actions">' +
-    btn("Guardar vista", "save-view") +
-    btn("Limpar filtros", "clear-filters") +
-    '</div><div id="savedViewsList"></div></details>';
+    field("Beneficiário ou estabelecimento", "filterBeneficiary", "", "search", 'maxlength="160" placeholder="Ex.: supermercado"') +
+    '</div><section class="movement-saved-views"><h4>Vistas guardadas</h4><div id="savedViewsList"></div></section></div>' +
+    '<footer class="advanced-search-actions">' + btn("Limpar filtros", "clear-filters") + btn("Guardar vista", "save-view") +
+    '<button type="button" class="primary" data-close-movement-filters>Ver movimentos</button></footer></div></details>';
+  const periodControls = extra.querySelector(".movement-extra-period");
+  periodControls.append($("#movementHistoryToggle"), movementToolbar.querySelector(".movement-sort-wrap"), movementToolbar.querySelector(".movement-view-switch"), $("#movementDateOptions"));
+  periodControls.after($("#transactions .movement-filter-sidebar"));
+  const movementFilters = extra.querySelector("details");
+  const closeMovementFilters = () => {
+    movementFilters.open = false;
+    movementFilters.querySelector("summary").focus();
+  };
+  extra.querySelectorAll('[data-close-movement-filters]').forEach(button => button.onclick = closeMovementFilters);
+  extra.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !movementFilters.open) return;
+    closeMovementFilters();
+    event.stopPropagation();
+  });
+  document.addEventListener("pointerdown", event => {
+    if (movementFilters.open && !extra.contains(event.target)) movementFilters.open = false;
+  });
   const movementCategoryHost = $("#movementCategorySearch");
   movementCategoryHost.innerHTML =
     '<label class="movement-category-filter-label"><span class="sr-only">Categoria ou subcategoria exata</span>' +
@@ -108,6 +126,7 @@
     category: categoryInput,
     min: extra.querySelector('[name="filterMin"]'),
     max: extra.querySelector('[name="filterMax"]'),
+    beneficiary: extra.querySelector('[name="filterBeneficiary"]'),
   };
   for (const [filter, input] of Object.entries(filterFields)) {
     input.oninput = () => {
@@ -118,7 +137,6 @@
       renderTransactions();
     };
   }
-  const accountToggle=document.createElement('button');accountToggle.type='button';accountToggle.className='secondary movement-sidebar-toggle';accountToggle.textContent='Contas, categorias e estado';accountToggle.setAttribute('aria-expanded','true');accountToggle.onclick=()=>{const collapsed=$('#transactions').classList.toggle('movement-sidebar-collapsed');accountToggle.setAttribute('aria-expanded',String(!collapsed));};extra.before(accountToggle);
   const privacy = document.createElement("button");
   privacy.id = "privacyToggle";
   privacy.type = "button";
@@ -251,18 +269,13 @@
                 );
               })
               .join("") +
+            (pending.length < s.rows.length
+              ? '<div class="statement-history-actions">' + btn("Reabrir conferência", "undo-statement", s.id) + '</div>'
+              : '') +
             "</details>"
           );
         })
         .join("");
-    statementHost.insertAdjacentHTML(
-      "beforeend",
-      data.statements
-        .map((s) =>
-          btn("Reabrir e reverter: " + esc(s.name), "undo-statement", s.id),
-        )
-        .join(""),
-    );
     const impact = new Map();
     for (const t of data.pendingImports)
       impact.set(
@@ -272,7 +285,7 @@
             (t.type === "income" ? t.amount : -t.amount),
         ),
       );
-    statementHost.insertAdjacentHTML(
+    if (impact.size) statementHost.insertAdjacentHTML(
       "afterbegin",
       '<p class="amount">Efeito se todas as linhas preparadas forem novas: ' +
         [...impact].map(([a, n]) => esc(a) + ": " + eur(n)).join(" · ") +
@@ -288,10 +301,10 @@
       $("#savedViewsList").innerHTML = data.savedViews
         .map(
           (v) =>
-            btn(v.name, "load-view", v.id) +
-            btn("Apagar vista", "remove-view", v.id),
+            '<div class="movement-saved-view">' + btn(v.name, "load-view", v.id) +
+            btn("Apagar vista", "remove-view", v.id) + '</div>',
         )
-        .join("");
+        .join("") || '<p class="muted">Ainda não guardaste nenhuma vista.</p>';
     }
     if (targetView === "planningPlus" && dirtyPanels.annual) {
       dirtyPanels.annual = false;
@@ -987,8 +1000,9 @@
       simple(
         "Liquidar parcialmente",
         number("Valor a liquidar", "amount", p.amount, 0.01) +
-          field("Data", "date", F.today(), "date", "required"),
-        (f) => C.partial(data, id, +f.get("amount"), f.get("date")),
+          field("Data", "date", F.today(), "date", "required") +
+          (p.type === 'expense' ? receiptRequestField(p.receiptRequired === true) : ''),
+        (f) => C.partial(data, id, +f.get("amount"), f.get("date"), f.has('receiptRequired')),
       );
     },
     "edit-dates": (id) => {
@@ -1228,6 +1242,7 @@
         })()) &&
       (!filters.min || t.amount >= +filters.min) &&
       (!filters.max || t.amount <= +filters.max) &&
+      (!filters.beneficiary || PracticalFinance.norm(t.beneficiary).includes(PracticalFinance.norm(filters.beneficiary))) &&
       (!filters.start || t.date >= filters.start) &&
       (!filters.end || t.date <= filters.end),
   };

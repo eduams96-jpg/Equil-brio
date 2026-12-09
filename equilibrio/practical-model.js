@@ -119,18 +119,24 @@ function overlappingRule(d, match, id) {
  });
 }
 function suggestionKey(r){return JSON.stringify([norm(r.match),r.category]);}
-function suggestions(d){
- const s=state(d),groups=new Map();
+function suggestionGroups(d){
+ const groups=new Map();
  for(const t of d.transactions){
   const match=norm(t.beneficiary||t.description);
   if(t.type!=='expense'||t.splits?.length||t.receiptItems?.length||t.refundOf||t.debtId||match.length<3||!t.category)continue;
   if(!groups.has(match))groups.set(match,[]);
   groups.get(match).push(t);
  }
+ return groups;
+}
+function categorizedExamples(group){return group.filter(t=>norm(t.category)!=='outros');}
+function suggestions(d){
+ const s=state(d),groups=suggestionGroups(d);
  const candidates=new Map(),corrected=new Set(s.corrections.map(c=>c.match));
  for(const r of correctionSuggestions(d))candidates.set(suggestionKey(r),{...r,reason:'Correções manuais concordantes'});
- for(const [match,examples] of groups){
-  if(corrected.has(match)||examples.length<3||match.length>160||new Set(examples.map(t=>t.category)).size!==1||norm(examples[0].category)==='outros')continue;
+ for(const [match,group] of groups){
+  const examples=categorizedExamples(group);
+  if(corrected.has(match)||examples.length<3||match.length>160||new Set(examples.map(t=>t.category)).size!==1)continue;
   const r={match,category:examples[0].category,examples,reason:'Despesas anteriores com a mesma descrição ou beneficiário e categoria'};
   if(!candidates.has(suggestionKey(r)))candidates.set(suggestionKey(r),r);
  }
@@ -138,6 +144,20 @@ function suggestions(d){
  return [...candidates.values()].filter(r=>!rejected.has(suggestionKey(r))&&!overlappingRule(d,r.match)&&
   (groups.get(r.match)||[]).every(t=>t.category===r.category||norm(t.category)==='outros'))
   .sort((a,b)=>b.examples.length-a.examples.length||a.match.localeCompare(b.match,'pt-PT')).slice(0,30);
+}
+function explainSuggestion(d, name){
+ const match=norm(name),saved=state(d);
+ if(match.length<3||match.length>160)return 'Escreve entre 3 e 160 caracteres.';
+ const known=overlappingRule(d,match);
+ if(known)return `Já existe uma regra sobreposta para «${known.match}». Consulta as regras guardadas.`;
+ if(suggestions(d).some(rule=>rule.match===match))return 'Já existe uma sugestão para este nome na lista.';
+ const examples=categorizedExamples(suggestionGroups(d).get(match)||[]);
+ if(new Set(examples.map(t=>t.category)).size>1)return 'As despesas elegíveis têm categorias diferentes. Confere os movimentos antes de criar a regra.';
+ const corrected=correctionSuggestions(d).find(rule=>rule.match===match);
+ if(saved.ruleRejections?.includes(suggestionKey({match,category:corrected?.category||examples[0]?.category})))return 'Já rejeitaste a sugestão para este nome e categoria.';
+ if(!corrected&&saved.corrections.some(c=>c.match===match))return 'Há correções manuais para este nome. São necessárias três correções concordantes para sugerir uma regra.';
+ if(examples.length<3&&!corrected)return `Encontrei ${examples.length} de 3 despesas elegíveis. Confirma o nome tal como aparece nos movimentos e a categoria atribuída.`;
+ return 'Há exemplos suficientes. A lista mostra até 30 sugestões. Também podes criar a regra manualmente.';
 }
 function rejectSuggestion(d, key){
  if(!suggestions(d).some(r=>suggestionKey(r)===key))throw Error('A sugestão já mudou.');
@@ -174,5 +194,5 @@ function undoRule(d,id){
 function importCaptures(d,packet){if(!packet||packet.format!=='equilibrio-captures'||packet.version!==1||!Array.isArray(packet.captures)||packet.captures.length>200)throw Error('Ficheiro de capturas inválido.');const draft=clone(d),s=writable(draft);let added=0;for(const r of packet.captures){if(s.captures.some(c=>c.id===r.id)){const existing=s.captures.find(c=>c.id===r.id);if(JSON.stringify([existing.date,existing.amount,existing.description,existing.note,existing.attachment])!==JSON.stringify([r.date,r.amount,r.description,r.note||'',r.attachment]))throw Error('Identificador de captura reutilizado com conteúdo diferente.');continue;}s.captures.push({id:r.id,date:r.date,amount:r.amount,description:r.description,note:r.note||'',...(r.attachment?{attachment:clone(r.attachment)}:{}),status:'pending'});added++;}validate(draft);d.practical=draft.practical;return added;}
 function confirmCapture(d,id,choice){const c=state(d).captures.find(c=>c.id===id&&c.status==='pending');if(!c)throw Error('Captura já tratada.');const draft=clone(d),next=writable(draft).captures.find(c=>c.id===id);let t;if(choice.transactionId){t=draft.transactions.find(t=>t.id===choice.transactionId);if(!t)throw Error('Movimento inexistente.');if(t.reconciled||draft.closedMonths.includes(t.date.slice(0,7)))throw Error('Movimento protegido.');if(c.amount!==null&&F.cents(c.amount)!==F.cents(t.amount))throw Error('O valor da captura difere do movimento.');if(t.attachment&&c.attachment)throw Error('O movimento já tem comprovativo.');if(c.attachment)t.attachment=clone(c.attachment);}else{if(!choice.description?.trim()||!positive(choice.amount)||choice.amount<=0||!F.validDate(choice.date)||choice.date>F.today())throw Error('Confirma descrição, valor e data do movimento.');if(c.attachment&&choice.skipAttachment!==true)choice={...choice,attachment:clone(c.attachment)};t=F.add(draft,{id:F.id(),type:choice.type||'expense',account:choice.account,amount:choice.amount,date:choice.date,description:choice.description,category:choice.category||'Outros',...(choice.attachment?{attachment:choice.attachment}:{}),captureId:c.id});}next.status='linked';next.transactionId=t.id;F.normalize(draft);Object.assign(d,draft);return t;}
 function importRules(d){return [...state(d).rules.filter(r=>r.active).map(r=>({...r,matchMode:'phrase',type:'expense'})),...(d.rules||[])];}
-const api={removeEquipment,duplicateEquipment,equipmentWarranty,validateEquipmentDocument,interventionPayments,cancelEquipment,completeEquipment,nextEquipmentPlan,matchesRule,importRules,empty,state,writable,validate,autonomy,saveEquipment,scheduleEquipment,addIntervention,compareEvent,observeCorrections,suggestions,suggestionKey,rejectSuggestion,saveRule,overlappingRule,previewRule,applyRule,undoRule,importCaptures,confirmCapture,norm};root.PracticalFinance=api;if(typeof module==='object')module.exports=api;
+const api={removeEquipment,duplicateEquipment,equipmentWarranty,validateEquipmentDocument,interventionPayments,cancelEquipment,completeEquipment,nextEquipmentPlan,matchesRule,importRules,empty,state,writable,validate,autonomy,saveEquipment,scheduleEquipment,addIntervention,compareEvent,observeCorrections,suggestions,explainSuggestion,suggestionKey,rejectSuggestion,saveRule,overlappingRule,previewRule,applyRule,undoRule,importCaptures,confirmCapture,norm};root.PracticalFinance=api;if(typeof module==='object')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

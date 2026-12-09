@@ -151,7 +151,10 @@ test('Phase 5: CSP, acessibilidade, escaping frontend e proteção de imagens/PD
   assert.match(workspace, /"noopener,noreferrer"/);
 
   const lifeUi = fs.readFileSync(path.join(root, 'life-ui.js'), 'utf8');
-  assert.match(lifeUi, /media\.sandbox='allow-same-origin';media\.referrerPolicy='no-referrer'/);
+  assert.match(lifeUi, /ReceiptReader\.previewPdf\(source, canvas, controller\.signal\)/);
+  assert.doesNotMatch(lifeUi, /createElement\(["']iframe["']\)/);
+  const receiptReader = fs.readFileSync(path.join(root, 'receipt-reader.js'), 'utf8');
+  assert.match(receiptReader, /getDocument\(\{data: bytes, isEvalSupported: false, maxImageSize: 16000000\}\)/);
 
   const prodUi = fs.readFileSync(path.join(root, 'productivity-ui.js'), 'utf8');
   assert.match(prodUi, /contributionModalBody/);

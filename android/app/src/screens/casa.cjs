@@ -39,17 +39,19 @@ function productPage(ctx, c, p) {
   const e = kit.escape, hidden = ctx.state.hidden;
   const back = '<button class="back" data-house-tab="produtos">‹ Produtos</button>';
   if (!p) return back + '<h1>Produto indisponível</h1>';
-  const offers = Object.entries(p.offers || {}).map(([storeId, offer]) => ({ storeId, ...offer, per: offer.price / offer.packageQty }))
-    .sort((a, b) => (a.price > 0 ? 0 : 1) - (b.price > 0 ? 0 : 1) || a.per - b.per);
+  const listings = Object.entries(p.offers || {}).map(([storeId, offer]) => ({ ...offer, storeId }));
+  const { offers: priced } = H.Casa.compareOffers(listings, p.unit);
+  const offers = [...priced, ...listings.filter(offer => !(offer.price > 0))];
   const offerCards = offers.map(o => {
     const offerHref = safeHref(o.url);
+    const packaging = H.Casa.storedOfferPackage(o, p.unit)?.spec || (o.packageQty + ' ' + p.unit);
     return '<section class="review-card"><strong>' + e((c.stores.find(s => s.id === o.storeId) || {}).name || 'Supermercado') + '</strong>'
-      + '<p>' + o.packageQty + ' ' + e(p.unit) + ' · ' + (o.price > 0 ? kit.money(Math.round(o.price * 100), hidden) : 'Falta colocar preço') + '</p>'
-      + '<small>' + (o.price > 0 ? priceLabel(p.unit, o, hidden) : 'Sem comparação por unidade') + ' · ' + e(V.dateLabel(o.date)) + '</small>'
+      + '<p>' + e(packaging) + ' · ' + (o.comparison ? kit.money(Math.round(o.price * 100), hidden) : 'Falta colocar preço') + '</p>'
+      + '<small>' + (o.comparison ? priceLabel(o.comparison, hidden) : 'Sem comparação por unidade') + ' · ' + e(V.dateLabel(o.date)) + '</small>'
       + (offerHref ? '<a class="product-link" href="' + e(offerHref) + '" target="_blank" rel="noopener noreferrer">Abrir neste supermercado ↗</a>' : '') + '</section>';
   }).join('');
   const lots = c.stock.filter(l => l.catalogId === p.id).map(l =>
-    rowButton('data-lot', l.id, l.location || NO_PLACE, l.expiry ? V.dateLabel(l.expiry) : 'Sem validade indicada', H.Life.remaining(c, l) + ' ' + l.unit)).join('');
+    rowButton('data-lot', l.id, l.location || NO_PLACE, l.opened ? 'Aberto' : 'Fechado', H.Life.remaining(c, l) + ' ' + l.unit)).join('');
   const productHref = safeHref(p.url);
   return back + '<h1>' + e(p.name) + '</h1><p>' + [p.brand, p.category, p.unit].filter(Boolean).map(e).join(' · ') + '</p>'
     + (productHref ? '<a class="product-link" href="' + e(productHref) + '" target="_blank" rel="noopener noreferrer">Abrir link do produto ↗</a>' : '')
@@ -68,8 +70,8 @@ function lotPage(ctx, c, lot) {
     '<div class="info-line"><span>' + e(V.dateLabel(x.date)) + ' · ' + e(labels[x.type] || 'Acerto') + '<small>' + e(x.note || '') + '</small></span><strong>' + x.delta + ' ' + e(lot.unit) + '</strong></div>').join('');
   return back + '<h1>' + e(product ? product.name : 'Lote indisponível') + '</h1>'
     + '<section class="review-card"><p class="review-value">' + H.Life.remaining(c, lot) + ' ' + e(lot.unit) + '</p><p>' + e(lot.location || NO_PLACE) + '</p>'
-    + '<p>' + (lot.expiry ? 'Validade: ' + e(V.dateLabel(lot.expiry)) : 'Sem validade indicada') + '</p></section>'
-    + '<div class="review-actions"><button data-edit-lot="' + e(lot.id) + '">Alterar destino e validade</button><button data-consume-lot="' + e(lot.id) + '" class="primary">Consumir / desperdício</button></div>'
+    + '</section>'
+    + '<div class="review-actions"><button data-edit-lot="' + e(lot.id) + '">Alterar destino</button><button data-consume-lot="' + e(lot.id) + '" class="primary">Consumir / desperdício</button></div>'
     + '<h2>Histórico do lote</h2>' + (events || '<p class="empty">Ainda sem consumo.</p>');
 }
 
@@ -86,7 +88,7 @@ function stockBody(c) {
     return lots.length ? kit.card({
       title: place, subtitle: lots.length + (lots.length === 1 ? ' artigo' : ' artigos'),
       body: lots.map(l => rowButton('data-lot', l.id, (c.catalog.find(p => p.id === l.catalogId) || {}).name || 'Produto',
-        l.expiry ? 'Validade: ' + V.dateLabel(l.expiry) : 'Sem validade indicada', H.Life.remaining(c, l) + ' ' + l.unit)).join(''),
+        l.opened ? 'Aberto' : 'Fechado', H.Life.remaining(c, l) + ' ' + l.unit)).join(''),
     }) : '';
   }).join('');
 }
@@ -142,7 +144,7 @@ function form(ctx, view = {}) {
     body = (f.mode === 'create' ? field('qty', 'Quantidade', 'inputmode="decimal" required') : '<p>Alterar o destino mantém a quantidade original e os consumos.</p>')
       + field('location', 'Destino do produto', 'required maxlength="80" list="stock-places"')
       + '<datalist id="stock-places"><option>Despensa</option><option>Frigorífico</option><option>Congelador</option></datalist>'
-      + field('expiry', 'Validade (opcional)', 'type="date"');
+      ;
   } else {
     body = '<label>Registo<select name="type"><option value="consume" ' + (f.type === 'consume' ? 'selected' : '') + '>Consumo</option><option value="waste" ' + (f.type === 'waste' ? 'selected' : '') + '>Desperdício</option></select></label>'
       + field('qty', 'Quantidade', 'inputmode="decimal" required') + field('note', 'Motivo (opcional)', 'maxlength="500"');

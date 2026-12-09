@@ -20,7 +20,25 @@
  }
  function contribution(){const cash=data.accounts.reduce((n,a)=>n+F.cents(F.balanceAt(data,a,F.today())),0)/100,assets=LifeFinance.assetTotal(data),investments=data.investments.reduce((n,i)=>n+F.cents(i.value),0)/100,debts=data.debts.reduce((n,d)=>n+F.cents(d.balance),0)/100;form('Composição do património atual','<div id="contributionModalBody"><p>Contas '+eur(cash)+' + bens '+eur(assets)+' + investimentos '+eur(investments)+' − créditos '+eur(debts)+' = <b>'+eur(F.money(cash+assets+investments-debts))+'</b></p>'+[['Conta',data.accounts,'balance'],['Bem',data.assets||[],'value'],['Investimento',data.investments,'value'],['Crédito',data.debts,'balance']].map(([kind,rows,amount])=>'<h3>'+kind+'</h3>'+rows.map(r=>'<p><button type="button" class="link-button" data-contribution-kind="'+kind+'" data-contribution-id="'+esc(r.id)+'">'+esc(r.name||r.description)+'</button> · '+eur(kind==='Bem'?LifeFinance.assetValue(r):kind==='Conta'?F.balanceAt(data,r,F.today()):(r[amount]||0))+'</p>').join('')).join('')+'</div>',()=>true,'Valores atuais registados; não são uma avaliação histórica de mercado.','Fechar');const box=document.getElementById('contributionModalBody');if(box)box.onclick=e=>{const b=e.target.closest('[data-contribution-id]');if(b){document.getElementById('modal').close();UnifiedWorkspaceUI.openRecord(b.dataset.contributionKind,b.dataset.contributionId);}};}
  
- function casaPrices(){const products=data.casa.catalog.filter(p=>!p.archived);if(!products.length)return notice('Não há produtos no catálogo.');form('Preço por unidade e histórico',select('Produto','priceEvidenceProduct',products.map(p=>[p.id,p.name]))+'<div id="priceEvidenceRows"></div>',()=>true,'Preços locais registados; confirma preços antigos antes de comprar.','Fechar');const draw=()=>{const id=document.querySelector('[name=priceEvidenceProduct]').value,p=products.find(p=>p.id===id),rows=M.priceEvidence(data,id),current=CasaLife.prices(data,id);document.getElementById('priceEvidenceRows').innerHTML='<h3>Preços por loja</h3>'+current.map(o=>'<p>'+esc(data.casa.stores.find(s=>s.id===o.storeId)?.name)+' · '+eur(o.per)+' / '+esc(p.unit)+' · '+esc(o.date||'Data desconhecida')+'</p>').join('')+'<h3>Compras e preços registados</h3><div class="table-wrap"><table class="u-table"><thead><tr><th>Data</th><th>Loja</th><th>Origem</th><th>Preço / '+esc(p.unit)+'</th></tr></thead><tbody>'+rows.slice(0,100).map(r=>'<tr><td>'+esc(r.date)+'</td><td>'+esc(r.store)+'</td><td>'+(r.purchaseId?'<button type="button" class="link-button" data-price-purchase="'+esc(r.purchaseId)+'">'+esc(r.source)+'</button>':esc(r.source))+'</td><td>'+eur(r.per)+'</td></tr>').join('')+'</tbody></table></div>'+(rows.length>100?'<p>Mostramos os 100 registos mais recentes.</p>':'');};document.querySelector('[name=priceEvidenceProduct]').onchange=draw;document.getElementById('priceEvidenceRows').onclick=e=>{const b=e.target.closest('[data-price-purchase]');if(b)CasaUI.openPurchase(b.dataset.pricePurchase);};draw();}
+ function casaPrices(){
+  const products=data.casa.catalog.filter(p=>!p.archived);
+  if(!products.length)return notice('Não há produtos no catálogo.');
+  form('Preço por unidade e histórico',select('Produto','priceEvidenceProduct',products.map(p=>[p.id,p.name]))+'<div id="priceEvidenceRows"></div>',()=>true,'Confirma preços antigos antes de comprar.','Fechar');
+  const input=document.querySelector('[name=priceEvidenceProduct]'),host=document.getElementById('priceEvidenceRows');
+  const unitPrice=({per,label})=>CasaCatalogUI.formatUnitPrice(per,1,label);
+  const draw=()=>{
+   const product=products.find(p=>p.id===input.value),rows=M.priceEvidence(data,product.id);
+   const {offers}=CasaFinance.compareOffers(CasaLife.prices(data,product.id),product.unit);
+   const current=offers.map(o=>'<p>'+esc(data.casa.stores.find(s=>s.id===o.storeId)?.name)+' · '+unitPrice(o.comparison)+' · '+esc(o.date||'Data desconhecida')+'</p>').join('');
+   const history=rows.slice(0,100).map(r=>{
+    const price=r.offer?unitPrice(CasaFinance.offerComparison(r.offer,r.unit)):CasaCatalogUI.formatUnitPrice(r.per,1,r.unit);
+    const source=r.purchaseId?'<button type="button" class="link-button" data-price-purchase="'+esc(r.purchaseId)+'">'+esc(r.source)+'</button>':esc(r.source);
+    return '<tr><td>'+esc(r.date)+'</td><td>'+esc(r.store)+'</td><td>'+source+'</td><td>'+price+'</td></tr>';
+   }).join('');
+   host.innerHTML='<h3>Preços por loja</h3>'+current+'<h3>Compras e preços registados</h3><div class="table-wrap"><table class="u-table"><thead><tr><th>Data</th><th>Loja</th><th>Origem</th><th>Preço unitário</th></tr></thead><tbody>'+history+'</tbody></table></div>'+(rows.length>100?'<p>Mostramos os 100 registos mais recentes.</p>':'');
+  };
+  input.onchange=draw;host.onclick=e=>{const b=e.target.closest('[data-price-purchase]');if(b)CasaUI.openPurchase(b.dataset.pricePurchase);};draw();
+ }
  function reserves(){
   const total=FinancePlus.reserves(data).assigned;
   const accountName=id=>data.accounts.find(a=>String(a.id)===String(id))?.name||'';
@@ -38,7 +56,7 @@
    (data.goals.map(g=>line(g.name,g.current,g.target,g.protectionAccountId??g.accountId,g.protectionGroup)).join('')||'<p class="muted">Sem objetivos criados.</p>'),
    ()=>true,'','Fechar');
  }
- function refresh(){const add=(id,host,text,fn)=>{const target=document.querySelector(host);if(!target)return;let b=document.getElementById(id);if(!b){b=document.createElement('button');b.id=id;b.type='button';b.className='link-button';b.textContent=text;}target.append(b);b.onclick=fn;};add('balanceVariationButton','#balanceTrend','Explicar variação',variation);add('wealthContributionButton','#wealth .wealth-v3-composition','Ver composição',contribution);add('casaPriceEvidenceButton','#casaPrices .section-head','Comparar com histórico',casaPrices);add('reserveEvidenceButton',document.querySelector('#plansHub .u-plan-list-heading')?'#plansHub .u-plan-list-heading':'#plansHub .u-head .u-actions','Ver reservas',reserves);}
+ function refresh(){const add=(id,host,text,fn)=>{const target=document.querySelector(host);if(!target)return;let b=document.getElementById(id);if(!b){b=document.createElement('button');b.id=id;b.type='button';b.className='link-button';b.textContent=text;}target.append(b);b.onclick=fn;};add('balanceVariationButton','#balanceTrend','Explicar variação',variation);add('wealthContributionButton','#wealth .wealth-v3-composition','Ver composição',contribution);add('reserveEvidenceButton',document.querySelector('#plansHub .u-plan-list-heading')?'#plansHub .u-plan-list-heading':'#plansHub .u-head .u-actions','Ver reservas',reserves);}
  UILifecycle.register('productivity',{afterRender:refresh,afterNavigation:refresh},60);refresh();
  window.ProductivityUI={variation,forecast,contribution,casaPrices,reserves};
 })();

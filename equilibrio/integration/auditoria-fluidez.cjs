@@ -239,15 +239,22 @@ async function exercise(target, report) {
           await check((label) => document.getElementById('casaProducts').textContent.includes(label), label);
           await search.clear();
         });
-        await go('casaPurchases');
+        const hasPurchasePage = (await page.locator('#casaPurchases').count()) > 0;
+        await go(hasPurchasePage ? 'casaPurchases' : 'casaShopping');
+        if (!hasPurchasePage) await page.locator('#casaShopping .cs-list-actions summary').click();
         await click('casa:abrir nova compra', '#casaNewPurchase');
         await field('casaStore').fill(label);
         await field('casaItemName').fill(label);
         await field('casaItemTotal').fill('1.25');
         await save('casa:guardar compra');
         await measure('casa:abrir compra guardada', async () => {
-          await page.locator('#casaPurchaseSearch').fill(label);
-          await page.locator('#casaPurchases button[data-purchase]').first().click();
+          if (hasPurchasePage) {
+            await page.locator('#casaPurchaseSearch').fill(label);
+            await page.locator('#casaPurchases button[data-purchase]').first().click();
+          } else {
+            await page.locator('#inlineGlobalQuery').fill(label);
+            await page.locator('#inlineGlobalResults .search-result', { hasText: 'Compra Casa' }).first().click();
+          }
         });
         await close();
       },

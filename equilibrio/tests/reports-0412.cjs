@@ -47,9 +47,49 @@ test('saldo por conta explica a ponte entre início e fim do período',()=>{
   F.add(d,{id:'transfer',type:'transfer',amount:50,date:'2026-02-11',account:'Banco',targetAccount:'Cartão',description:'Transferência'});
   const [bank,card]=R.analyse(d,{year:'2026',period:'m02',asOf:'2026-02-28'}).accounts;
   assert.equal(bank.startBalance,1900);
+  assert.equal(R.analyse(d,{year:'2026',period:'m02',asOf:'2026-02-28'}).startBalanceAt,'2026-01-31');
   assert.equal(bank.balanceChange,-130);
   assert.equal(bank.expense,80);
   assert.equal(bank.balance,1770);
   assert.equal(card.balanceChange,50);
   assert.equal(card.expense,0);
+});
+
+test('Onde gastas conta despesas únicas e mostra os respetivos reembolsos à parte',()=>{
+  const d=seed();
+  const report=R.detail(d,{year:'2026',asOf:'2026-12-31'});
+  const refundOnly=report.merchants.find(m=>m.name==='old');
+  assert.equal(refundOnly.count,0);
+  assert.equal(refundOnly.refundCount,1);
+  assert.equal(refundOnly.average,null);
+  assert.equal(refundOnly.amount,-20);
+  assert.equal(refundOnly.entries.length,2);
+  F.add(d,{id:'partial-refund',type:'income',amount:20,date:'2026-03-01',account:'Banco',description:'Reembolso da despesa',category:'Casa',refundOf:'expense'});
+  const [payment]=R.detail(d,{year:'2026',asOf:'2026-12-31'}).merchants.filter(m=>m.name==='expense');
+  assert.equal(payment.count,1);
+  assert.equal(payment.refundCount,1);
+  assert.equal(payment.amount,60);
+  assert.equal(payment.average,60);
+  assert.equal(new Set(payment.entries.map(row=>row.id)).size,2);
+});
+test('Onde gastas inclui a prestação completa sem alterar a despesa líquida do relatório',()=>{
+  const d=seed();
+  const result=R.analyse(d,{year:'2026',period:'m07',asOf:'2026-07-31'});
+  const detail=R.detail(d,{result});
+  assert.equal(result.expense,50);
+  assert.equal(detail.merchants.find(m=>m.name==='credit').amount,200);
+  assert.equal(detail.biggest[0].amount,200);
+  assert.equal(detail.biggest[0].creditPrincipal,150);
+});
+
+test('categorias distinguem falta de movimentos anteriores de um gasto líquido zero',()=>{
+  const d=seed();
+  F.add(d,{id:'specific-old',type:'expense',amount:10,date:'2025-02-01',account:'Banco',description:'Compra anterior',category:'Lazer / Cinema'});
+  F.add(d,{id:'specific-refund',type:'income',amount:10,date:'2025-03-01',account:'Banco',description:'Reembolso anterior',category:'Lazer / Cinema',refundOf:'specific-old'});
+  F.add(d,{id:'specific-now',type:'expense',amount:10,date:'2026-02-01',account:'Banco',description:'Compra atual',category:'Lazer / Cinema'});
+  F.add(d,{id:'new-category',type:'expense',amount:5,date:'2026-02-02',account:'Banco',description:'Compra sem histórico',category:'Lazer / Jogos'});
+  const leisure=R.detail(d,{year:'2026',asOf:'2026-12-31'}).categories.find(c=>c.name==='Lazer');
+  assert.equal(leisure.previous,0);
+  assert.equal(leisure.children.find(c=>c.name==='Cinema').previous,0);
+  assert.equal(leisure.children.find(c=>c.name==='Jogos').previous,null);
 });

@@ -181,14 +181,17 @@
     } else if (mode === "ignore") r.status = "ignored";
     else throw Error("Ação inválida.");
   }
-  function partial(d, id, value, date) {
+  function partial(d, id, value, date, receiptRequired) {
     const p = d.pendingPayments.find((p) => p.id === id);
     if (!p) throw Error("Compromisso inexistente.");
     value = amount(value);
     if (value > p.amount)
       throw Error("O valor excede o montante por liquidar.");
+    const { receiptRequired: plannedReceipt, ...commitment } = p;
+    const requestReceipt = p.type === 'expense' && (receiptRequired ?? (plannedReceipt === true));
     const t = F.add(d, {
-      ...p,
+      ...commitment,
+      ...(requestReceipt ? { receiptRequired: true } : {}),
       id: F.id(),
       date,
       amount: value,

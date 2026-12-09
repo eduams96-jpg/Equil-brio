@@ -27,12 +27,14 @@ const {createServer}=require('../serve.cjs');
      await page.screenshot({path:path.join(output,'current.png')});
      const geometry=await page.evaluate(()=>({
       labels:[...document.querySelectorAll('#summaryBalanceChart .summary-bar-axis-label,#chart .summary-bar-axis-label')].map(n=>{const b=n.getBBox();return {x:b.x,right:b.x+b.width};}),
-      arrows:[...document.querySelectorAll('.summary-month-arrow')].map(n=>n.getBoundingClientRect().bottom),
-      selectors:[...document.querySelectorAll('.summary-month-picker-wrap select')].filter(n=>n.getClientRects().length).map(n=>n.getBoundingClientRect().bottom)
+      arrows:[...document.querySelectorAll('.summary-month-arrow')].map(n=>{const r=n.getBoundingClientRect();return (r.top+r.bottom)/2;}),
+      selectors:[...document.querySelectorAll('.summary-month-picker-wrap select')].filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return (r.top+r.bottom)/2;})
      }));
      assert.ok(geometry.labels.length>2);
      assert.ok(geometry.labels.every(b=>b.x>=0&&b.right>0&&b.right<78),'Rótulo invisível ou atravessa a grelha');
-     for(const bottom of geometry.arrows)for(const selector of geometry.selectors)assert.ok(Math.abs(bottom-selector)<2,'Seta desalinhada '+JSON.stringify({width,height,scale,geometry}));
+     assert.equal(geometry.arrows.length,2);
+     assert.ok(geometry.selectors.length>0);
+     for(const center of geometry.arrows)for(const selector of geometry.selectors)assert.ok(Math.abs(center-selector)<2,'Seta desalinhada '+JSON.stringify({width,height,scale,geometry}));
      assert.deepEqual(await page.evaluate(()=>['#summaryBalanceChart','#chart'].map(id=>getComputedStyle(document.querySelector(id)).backgroundImage)),['none','none']);
      if(width===1920&&scale===1){
       await page.getByRole('button',{name:'Ocultar valores',exact:true}).click();

@@ -3,6 +3,42 @@ function fixture(){const d=F.empty();d.accounts=[{id:'a',name:'Banco',type:'Cont
 function options(d){const ids=d.casa.shopping.filter(s=>s.done).map(s=>s.id);return {ids,expected:JSON.stringify(C.quote(d,ids)),batchId:F.id(),date:F.today(),account:'Banco',category:'Alimentação'};}
 test('Catálogo: mesma regra Casa 0.3.9, embalagens completas e custos em cêntimos',()=>{const {d,row}=fixture();const q=C.quote(d,[row]);assert.equal(q[0].items[0].packages,3);assert.equal(q[0].items[0].qty,1.5);assert.equal(q[0].total,3.87);const before=JSON.stringify(d);C.quote(d,[row]);assert.equal(JSON.stringify(d),before);});
 test('Catálogo: frações exatas não compram embalagem extra',()=>{const {d,product,store,row}=fixture();C.setOffer(d,product,store,{packageQty:.1,price:.1});C.queueProduct(d,{id:row,catalogId:product,storeId:store,requestedQty:.3});assert.equal(C.quote(d,[row])[0].items[0].packages,3);assert.equal(C.quote(d,[row])[0].total,.3);});
+test('Catálogo: multipacks mantêm a descrição e alimentam a comparação e a lista com a quantidade total',()=>{
+  const d=F.empty(),L=require('../casa-life-model.js');
+  const small=C.parseOfferPackage('6x0,25 L','L'),large=C.parseOfferPackage('6 × 500 ml','L');
+  assert.deepEqual(small,{qty:1.5,spec:'6 × 0,25 L'});
+  assert.deepEqual(large,{qty:3,spec:'6 × 500 ml'});
+  assert.equal(C.parseOfferPackage('2x750 g','kg').qty,1.5);
+  assert.throws(()=>C.parseOfferPackage('6 × 250 g','L'),/compatível/);
+  assert.throws(()=>C.parseOfferPackage('0 × 250 ml','L'));
+  assert.throws(()=>C.parseOfferPackage('1,5 ml','L'),/representada/);
+  assert.deepEqual(C.parseOfferPackage('6 × 500 ml','un',1),{qty:1,spec:'6 × 500 ml',comparisonQty:3,comparisonUnit:'L'});
+  assert.equal(C.parseOfferPackage('6 × 500 ml','un').qty,6);
+  assert.equal(C.parseOfferPackage('6 × 500 ml','pack').qty,1);
+  assert.deepEqual(C.offerPackageParts('6 x 0.25 L','L'),{count:6,amount:.25,unit:'L'});
+  assert.deepEqual(C.offerPackageParts('2 × 6 × 250 ml','L'),{count:2,amount:1500,unit:'ml'});
+  const countedOffers=[{storeId:'a',price:1.39,packageQty:1,packageSpec:'6 × 250 ml'},{storeId:'b',price:1.8,packageQty:1,packageSpec:'6 × 500 ml'}];
+  assert.equal(C.compareOffers(countedOffers,'un').best.storeId,'b');
+  assert.equal(C.compareOffers([...countedOffers,{storeId:'c',price:1,packageQty:1}],'un').best,null);
+  const product=C.saveProductOffers(d,{name:'Água das Pedras',unit:'L'},[
+    {storeName:'Loja A',packageQty:small.qty,packageSpec:small.spec,price:1.39},
+    {storeName:'Loja B',packageQty:large.qty,packageSpec:large.spec,price:1.80},
+  ]);
+  const saved=F.normalize(JSON.parse(JSON.stringify(d)));
+  const [best,other]=L.prices(saved,product);
+  assert.equal(F.money(best.per),.60);
+  assert.equal(F.money(other.per),.93);
+  assert.equal(best.packageSpec,large.spec);
+  const cart=C.queueProduct(saved,{catalogId:product,storeId:best.storeId,requestedQty:3});
+  C.shopping(saved,'toggle',{id:cart});
+  const {items:[item],total}=C.quote(saved,[cart])[0];
+  assert.deepEqual([item.packages,item.qty,total],[1,3,1.8]);
+  const before=JSON.stringify(saved);
+  assert.throws(()=>C.setOffer(saved,product,best.storeId,{packageQty:4,packageSpec:large.spec,price:1.8}),/corresponde/);
+  assert.equal(JSON.stringify(saved),before);
+  C.setOffer(saved,product,best.storeId,{packageQty:4,price:1.8});
+  assert.equal(L.prices(saved,product)[0].packageSpec,undefined);
+});
 test('Checkout: grupos por loja, um débito por talão, stock e remoção da lista atómicos',()=>{const {d,product}=fixture();const s=C.saveStore(d,{name:'Loja B'});C.setOffer(d,product,s,{packageQty:1,price:2});const r=C.queueProduct(d,{catalogId:product,storeId:s,requestedQty:1});C.shopping(d,'toggle',{id:r});const o=options(d);C.checkout(d,o);assert.equal(d.casa.purchases.length,2);assert.equal(d.transactions.length,2);assert.equal(d.accounts[0].balance,94.13);assert.equal(d.casa.stock.reduce((s,x)=>s+x.qty,0),2.5);assert.equal(d.casa.shopping.length,0);assert.throws(()=>C.checkout(d,o));F.normalize(d);});
 test('Checkout: preços/quantidades alterados após pré-visualização requerem reconfirmação',()=>{const {d,product,store}=fixture(),o=options(d);C.setOffer(d,product,store,{packageQty:.5,price:2});const before=JSON.stringify(d);assert.throws(()=>C.checkout(d,o),/mudaram/);assert.equal(JSON.stringify(d),before);});
 test('Checkout: conta inválida, mês fechado e artigo livre não deixam alterações',()=>{const {d}=fixture();let before=JSON.stringify(d);assert.throws(()=>C.checkout(d,{...options(d),account:'Ausente'}));assert.equal(JSON.stringify(d),before);d.closedMonths=[F.today().slice(0,7)];before=JSON.stringify(d);assert.throws(()=>C.checkout(d,options(d)));assert.equal(JSON.stringify(d),before);C.shopping(d,'add',{name:'Livre',qty:'2'});const free=d.casa.shopping.at(-1);C.shopping(d,'toggle',{id:free.id});assert.throws(()=>C.quote(d,[free.id]),/Associa/);});

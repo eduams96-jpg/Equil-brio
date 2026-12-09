@@ -29,6 +29,27 @@
   function validateText(text) {
     if (text !== undefined && (typeof text !== 'string' || text.length > 200000)) throw Error('Texto do comprovativo inválido (máximo 200 000 caracteres).');
   }
+  function priceSuggestions(text) {
+    validateText(text);
+    const excluded=/^(?:sub ?total|total|iva|multibanco|mb way|pagamento|cartao|troco|desconto|saldo|recibo|fatura|factura|nif|contribuinte|referencia|valor|data|hora|poupanca|entrega|dinheiro)(?:\s|$)/;
+    const suggestions=[];
+    for(const raw of String(text||'').split(/\r?\n/)){
+      const line=raw.trim().replace(/\s+/g,' ');
+      const match=line.match(/^(.+?)\s+(\d{1,5}[,.]\d{2})\s*(?:€|EUR)?(?:\s+[A-Z])?$/u);
+      if(!match)continue;
+      const packages=match[1].match(/^(\d+)\s*[x×]\s*(.+)$/iu);
+      const name=(packages?.[2]||match[1]).replace(/^\d{8,14}\s+/,'').trim().slice(0,160);
+      const key=nameKey(name);
+      if(!/\p{L}/u.test(name)||excluded.test(key))continue;
+      const price=Number(match[2].replace(',','.'));
+      const count=Number(packages?.[1]||1), cents=F.cents(price);
+      if(price<=0||count<1)continue;
+      const size=name.match(/\b(\d+(?:[,.]\d+)?)\s*(kg|g|ml|cl|l|un)\b/iu);
+      suggestions.push({name,raw:line,quantity:size?Number(size[1].replace(',','.')):null,unit:size?(size[2].toLowerCase()==='l'?'L':size[2].toLowerCase()):'',price:cents%count===0?cents/count/100:null});
+      if(suggestions.length===40)break;
+    }
+    return suggestions;
+  }
   const searchCache = new WeakMap();
   function replaceAttachment(t, attachment) {
     // Text read from a different file must never remain in the search index.
@@ -72,6 +93,6 @@
     for (const p of d.casa?.purchases || []) validateText(p.receiptText);
     for (const t of d.transactions) if (t.receiptItems !== undefined) validateItems(t);
   }
-  root.ReceiptFinance = { validate, validateText, nameKey, searchText, replaceAttachment };
+  root.ReceiptFinance = { validate, validateText, nameKey, searchText, replaceAttachment, priceSuggestions };
   if (typeof module !== "undefined") module.exports = root.ReceiptFinance;
 })(globalThis);

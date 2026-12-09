@@ -16,6 +16,7 @@
 **/node_modules/
 **/validacao/
 **/dist-desktop/
+**/dist-desktop-*/
 **/perfis/
 **/release-secrets/
 **/.env*
@@ -23,6 +24,7 @@
 **/*.db-*
 **/*.sqlite*
 **/*.fpupdate
+**/*.equpdate
 **/*.fpbackup
 **/*.pem
 **/*.key

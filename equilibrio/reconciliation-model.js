@@ -105,14 +105,35 @@ function monthReview(d, month) {
  const transfers=d.transactions.filter(t=>t.type==='transfer'&&t.transferStatus==='pending'&&t.date<=end);
  const imports=(d.pendingImports||[]).filter(t=>!t.date||t.date<=end);
  const statementRows=(d.statements||[]).flatMap(statement=>statement.rows||[]).filter(row=>row.status==='pending'&&row.source?.date?.startsWith(month));
- const confirmed=accounts.filter(a=>a.confirmed).length,blockers=[];
- if(!complete)blockers.push('O mês ainda não terminou. Podes conferir os saldos até hoje.');
- if(!accounts.length)blockers.push('Adiciona uma conta antes de fechar o mês.');
- if(confirmed<accounts.length)blockers.push('Confere o saldo de '+(accounts.length-confirmed)+' conta(s) na data indicada.');
- if(transfers.length)blockers.push(transfers.length+' transferência(s) por confirmar até ao fim deste mês.');
- if(imports.length)blockers.push(imports.length+' movimento(s) importado(s) por rever até ao fim deste mês.');
- if(statementRows.length)blockers.push(statementRows.length+' linha(s) de extrato por conferir neste mês.');
- return{month,end,date,future,complete,accounts,confirmed,transfers,imports,blockers,ready:!blockers.length,closed:(d.closedMonths||[]).includes(month)};
+ const confirmed=accounts.filter(a=>a.confirmed).length,closeBlockers=[];
+ if(!complete)closeBlockers.push('O mês ainda não terminou. Podes conferir os saldos até hoje.');
+ if(!accounts.length)closeBlockers.push('Adiciona uma conta antes de fechar o mês.');
+ if(transfers.length)closeBlockers.push(transfers.length+' transferência(s) por confirmar até ao fim deste mês.');
+ if(imports.length)closeBlockers.push(imports.length+' movimento(s) importado(s) por rever até ao fim deste mês.');
+ if(statementRows.length)closeBlockers.push(statementRows.length+' linha(s) de extrato por conferir neste mês.');
+ const blockers=closeBlockers.concat(confirmed<accounts.length?[accountBlocker(accounts.length-confirmed)]:[]);
+ const linkedAdjustments=new Set((d.reconciliations||[]).filter(r=>r.adjustmentId&&r.date?.startsWith(month)).map(r=>String(r.adjustmentId)));
+ const adjustments={count:0,net:0};
+ for(const t of d.transactions){
+  if(t.type!=='adjustment'||!linkedAdjustments.has(String(t.id))||!t.date.startsWith(month)||!Number.isFinite(t.delta))continue;
+  adjustments.count++;
+  adjustments.net+=F.cents(t.delta);
+ }
+ adjustments.net/=100;
+ return{month,end,date,future,complete,accounts,confirmed,transfers,imports,blockers,closeBlockers,adjustments,ready:!blockers.length,closed:(d.closedMonths||[]).includes(month)};
+}
+function accountBlocker(count){
+ return 'Confere o saldo de '+count+(count===1?' conta':' contas')+' na data indicada.';
+}
+function monthClosePlan(review, balances=new Map()){
+ const accounts=review.accounts.map(({id,name,expected,statement})=>{
+  const key=String(id),value=balances.has(key)?balances.get(key):statement?.actual;
+  const actual=Number.isFinite(value)&&Number.isSafeInteger(F.cents(value))?F.money(value):null;
+  return{id,name,expected,actual,difference:actual===null?null:F.money(actual-expected)};
+ });
+ const missing=accounts.filter(a=>a.actual===null).length;
+ const blockers=review.closeBlockers.concat(missing?[accountBlocker(missing)]:[]);
+ return{month:review.month,date:review.date,accounts,adjustments:accounts.filter(a=>a.difference),blockers,ready:!review.closed&&!blockers.length};
 }
 function setMonthClosed(d,month,closed,budgets){
  const state=monthReview(d,month);
@@ -125,5 +146,28 @@ function setMonthClosed(d,month,closed,budgets){
  d.closedMonths.push(month);
 }
 
-const api={diagnoseLedger,candidates,monthReview,setMonthClosed,accountState};if(typeof module==='object'&&module.exports)module.exports=api;else root.ReconciliationModel=Object.freeze(api);
+function closeMonthWithBalances(d, preview, balances, finance){
+ const review=monthReview(d,preview.month);
+ if(review.closed)return;
+ const plan=monthClosePlan(review,balances);
+ if(!plan.ready)throw Error('Antes de fechar: '+plan.blockers.join(' '));
+ if(plan.date!==preview.date||JSON.stringify(plan.accounts)!==JSON.stringify(preview.accounts))
+  throw Error('Os saldos mudaram. Abre novamente a confirmação para os rever.');
+
+ // Stage the records and the close together. Existing movements are only read.
+ const staged={
+  accounts:structuredClone(d.accounts),transactions:d.transactions.slice(),
+  reconciliations:(d.reconciliations||[]).slice(),budgets:structuredClone(d.budgets),
+  closedMonths:d.closedMonths.slice(),
+ };
+ const draft={...d,...staged};
+ for(const [index,account] of plan.accounts.entries()){
+  if(account.difference||review.accounts[index].statement?.actual!==account.actual)
+   finance.reconcile(draft,account.id,plan.date,account.actual,true);
+ }
+ setMonthClosed(draft,plan.month,true,finance);
+ Object.assign(d,staged);
+}
+
+const api={diagnoseLedger,candidates,monthReview,monthClosePlan,setMonthClosed,closeMonthWithBalances,accountState};if(typeof module==='object'&&module.exports)module.exports=api;else root.ReconciliationModel=Object.freeze(api);
 })(globalThis);

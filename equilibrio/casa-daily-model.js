@@ -25,7 +25,7 @@
      const ex=target&&p.offers?.[target.id];
      return [part,ex?{storeId:target.id,price:ex.price,packageQty:ex.packageQty,date:ex.date||''}:null];
     }));
-    return {catalogId:p.id,productName:p.name,unit:p.unit,packageQty:o.packageQty,price:o.price,date:o.date||'',url:o.url||'',existingByPart};
+    return {catalogId:p.id,productName:p.name,unit:p.unit,packageQty:o.packageQty,packageSpec:o.packageSpec,price:o.price,date:o.date||'',url:o.url||'',existingByPart};
    }).sort((a,b)=>a.productName.localeCompare(b.productName,'pt-PT'));
    const shoppingCount=c.shopping.filter(r=>r.storeId===s.id).length;
    const purchasesCount=c.purchases.filter(p=>p.storeId===s.id).length;
@@ -55,7 +55,7 @@
     // registered in the individual store; only a missing link is carried over.
     if(hasExisting&&!(offer.price>0)){keptPrices.push({catalogId:offer.catalogId,productName:offer.productName,targetName,price:existing.price,url:offer.url});continue;}
     if(hasExisting)overwrites.push({productName:offer.productName,targetName,oldPrice:existing.price,newPrice:offer.price});
-    assignedOffers.push({catalogId:offer.catalogId,productName:offer.productName,unit:offer.unit,packageQty:offer.packageQty,price:offer.price,url:offer.url,targetName,overwritesExisting:hasExisting});
+    assignedOffers.push({catalogId:offer.catalogId,productName:offer.productName,unit:offer.unit,packageQty:offer.packageQty,packageSpec:offer.packageSpec,price:offer.price,url:offer.url,targetName,overwritesExisting:hasExisting});
    }
   }
   let defaultPart=null;
@@ -82,7 +82,7 @@
    else if(ex.archived)reactivatedStores.push(ex.name);
   }
   const willDelete=info.purchasesCount===0&&!c.purchases.some(p=>p.storeId===info.id);
-  const stamp={storeId:info.id,name:info.name,offers:info.offers.map(o=>[o.catalogId,o.packageQty,o.price]),shopping:shoppingMoved.map(s=>[s.id,s.targetName]),decisions:assignedOffers.map(a=>[a.catalogId,a.targetName]),skipped:skippedOffers.map(s=>s.catalogId),kept:keptPrices.map(k=>[k.catalogId,k.targetName])};
+  const stamp={storeId:info.id,name:info.name,offers:info.offers.map(o=>[o.catalogId,o.packageQty,o.price,o.packageSpec]),shopping:shoppingMoved.map(s=>[s.id,s.targetName]),decisions:assignedOffers.map(a=>[a.catalogId,a.targetName]),skipped:skippedOffers.map(s=>s.catalogId),kept:keptPrices.map(k=>[k.catalogId,k.targetName])};
   return {storeId:info.id,storeName:info.name,parts:info.parts,assignedOffers,skippedOffers,overwrites,keptPrices,createdStores,reactivatedStores,shoppingMoved,shoppingWithoutOffer,purchasesCount:info.purchasesCount,willDelete,willArchive:true,token:JSON.stringify(stamp)};
  }
  function applySplitStore(d,storeId,decisions={},expectedToken){
@@ -104,7 +104,9 @@
     const target=ensureTarget(a.targetName),product=c.catalog.find(p=>p.id===a.catalogId),old=product.offers?.[target.id];
     const priceChanged=!old||old.packageQty!==a.packageQty||old.price!==a.price;
     product.offers[target.id]={...old,packageQty:a.packageQty,price:a.price,date:priceChanged?F.today():old.date,url:a.url||old?.url||''};
-    if(priceChanged&&a.price>0)c.priceHistory.push({id:F.id(),catalogId:product.id,storeId:target.id,packageQty:a.packageQty,price:a.price,date:F.today(),source:'manual'});
+    if(a.packageSpec)product.offers[target.id].packageSpec=a.packageSpec;
+    else delete product.offers[target.id].packageSpec;
+    if(priceChanged&&a.price>0)c.priceHistory.push({id:F.id(),catalogId:product.id,storeId:target.id,packageQty:a.packageQty,price:a.price,date:F.today(),source:'manual',...(a.packageSpec?{packageSpec:a.packageSpec}:{})});
     if(product.storeCategories?.[storeId]&&!product.storeCategories[target.id])product.storeCategories[target.id]=product.storeCategories[storeId];
    }
    for(const k of preview.keptPrices){
@@ -133,7 +135,12 @@
  const validPromotionAmount = value => Number.isFinite(value) && value >= 0 && Number.isSafeInteger(F().cents(value)) && F().money(value) === value;
  function validPromotion(p){
   return p && promotionAmounts.every(key=>validPromotionAmount(p[key])) && p.minimum > 0 &&
-    p.discount <= p.minimum && promotionAmounts.slice(1).some(key=>p[key] > 0);
+    p.discount <= p.minimum && promotionAmounts.slice(1).some(key=>p[key] > 0) &&
+    ['starts','ends','redeemStarts','redeemEnds'].every(field=>p[field]===undefined||F().validDate(p[field])) &&
+    (!p.starts||!p.ends||p.starts<=p.ends) && (!p.redeemStarts||!p.redeemEnds||p.redeemStarts<=p.redeemEnds) &&
+    (p.redeemMinimum===undefined||validPromotionAmount(p.redeemMinimum)) &&
+    (p.notes===undefined||typeof p.notes==='string'&&p.notes.length<=500) &&
+    (p.excludedProducts===undefined||Array.isArray(p.excludedProducts)&&p.excludedProducts.every(id=>typeof id==='string'&&id.length>0)&&new Set(p.excludedProducts).size===p.excludedProducts.length);
  }
  function savePromotion(d,storeId,values){
   return C().change(d,draft=>{
@@ -142,14 +149,19 @@
    if(values===null)delete store.shoppingPromotion;
    else {
     const promotion=Object.fromEntries(promotionAmounts.map(key=>[key,F().money(Number(values[key]??0))]));
-    if(!validPromotion(promotion))throw Error('Indica um mínimo e um benefício válidos.');
+    for(const field of ['starts','ends','redeemStarts','redeemEnds','notes'])if(values[field])promotion[field]=values[field];
+    if(values.redeemMinimum!==undefined&&values.redeemMinimum!=='')promotion.redeemMinimum=F().money(Number(values.redeemMinimum));
+    if(values.excludedProducts?.length)promotion.excludedProducts=values.excludedProducts;
+    if(!validPromotion(promotion))throw Error('Confirma o mínimo, o benefício e as datas da campanha.');
     store.shoppingPromotion=promotion;
    }
   });
  }
- function promotionProgress(promotion,subtotal){
+ function promotionProgress(promotion,subtotal,total=subtotal,date=F().today()){
   const missing=Math.max(0,F().cents(promotion.minimum)-F().cents(subtotal))/100;
-  return {missing,payable:missing?subtotal:F().money(subtotal-promotion.discount)};
+  const timing=promotion.starts&&date<promotion.starts?'upcoming':promotion.ends&&date>promotion.ends?'ended':'active';
+  const unlocked=timing==='active'&&!missing;
+  return {missing,timing,unlocked,payable:unlocked?F().money(total-promotion.discount):total};
  }
  function validate(d){const c=C().state(d),ids=new Set();
   if(c.monthlyBudget!==undefined&&(!Number.isFinite(c.monthlyBudget)||!Number.isSafeInteger(F().cents(c.monthlyBudget))||c.monthlyBudget<0||F().money(c.monthlyBudget)!==c.monthlyBudget))throw Error('Orçamento Casa inválido.');
@@ -227,16 +239,23 @@
   const monthly=Array.from({length:6},(_,i)=>{const key=monthShift(month,i-5),rows=c.purchases.filter(p=>p.date.startsWith(key));return {month:key,total:(rows.reduce((n,p)=>n+F().cents(p.total),0)-allRefunds.filter(r=>r.date.startsWith(key)).reduce((n,r)=>n+F().cents(r.amount),0))/100,count:rows.length};});
   let waste=0,unknownWaste=0;for(const e of c.stockEvents.filter(e=>e.type==='waste'&&e.date.startsWith(month))){const lot=c.stock.find(l=>l.id===e.lotId),cost=unitCost(c,lot);if(cost===null)unknownWaste++;else waste+=-e.delta*cost;}
   unknownWaste+=c.legacyActivity.filter(e=>e.type==='waste'&&e.date.startsWith(month)).length;
+  const priceChange=(history,stockUnit)=>{
+   if(history.length<2)return null;
+   const last=C().offerComparison(history.at(-1),stockUnit);
+   const first=history.slice(0,-1).map(offer=>C().offerComparison(offer,stockUnit)).find(offer=>offer.label===last.label);
+   return first?{unit:last.label,from:first.per,to:last.per,percent:(last.per/first.per-1)*100}:null;
+  };
   const priceChanges=c.catalog.map(p=>{
    const history=[...c.priceHistory.filter(h=>h.catalogId===p.id),...c.purchases.flatMap(r=>r.items.filter(i=>i.catalogId===p.id).map(i=>({...i,storeId:r.storeId||r.store||'',date:r.date})))].filter(h=>h.date.slice(0,7)<=month&&h.price>0&&h.packageQty>0).sort((a,b)=>a.date.localeCompare(b.date));
-   if(history.length<2)return null;
-   const a=history[0],b=history.at(-1);
-   const [factor,unit]=({ml:[1000,'L'],cl:[100,'L'],g:[1000,'kg']})[p.unit]||[1,p.unit];
-   const fromRaw=a.price/a.packageQty,toRaw=b.price/b.packageQty;
+   const change=priceChange(history,p.unit);
+   if(!change)return null;
    const byStoreMap=new Map();
    for(const h of history){const sk=String(h.storeId||'');if(!sk)continue;if(!byStoreMap.has(sk))byStoreMap.set(sk,[]);byStoreMap.get(sk).push(h);}
-   const byStore=[...byStoreMap].filter(([,rows])=>rows.length>=2).map(([storeId,rows])=>{const sA=rows[0],sB=rows.at(-1),f0=sA.price/sA.packageQty,t0=sB.price/sB.packageQty;return{storeId,from:f0*factor,to:t0*factor,percent:(t0/f0-1)*100};});
-   return {id:p.id,name:p.name,unit,rawUnit:p.unit,from:fromRaw*factor,to:toRaw*factor,percent:(toRaw/fromRaw-1)*100,byStore};
+   const byStore=[...byStoreMap].flatMap(([storeId,rows])=>{
+    const trend=priceChange(rows,p.unit);
+    return trend?.unit===change.unit?[{storeId,from:trend.from,to:trend.to,percent:trend.percent}]:[];
+   });
+   return {id:p.id,name:p.name,...change,rawUnit:p.unit,byStore};
   }).filter(Boolean);
   const stores=new Map(),categories=new Map();
   for(const purchase of purchases){
@@ -250,7 +269,7 @@
 
   return {stores:[...stores].map(([name,value])=>({name,total:value/100})),categories:[...categories].map(([name,value])=>({name,total:value/100})),month,total,monthly,previous:monthly[4].total,difference:F().money(total-monthly[4].total),budget:c.monthlyBudget||0,remaining:F().money((c.monthlyBudget||0)-total),unlinked:purchases.filter(p=>p.total>0&&!p.transactionId).length,waste:F().money(waste),unknownWaste,priceChanges};
  }
- function suggestRecipes(d){const c=C().state(d),today=F().today();return c.recipes.filter(r=>!r.archived).map(r=>{let feasible=true;try{L().cookQuote(d,r.id,r.servings);}catch{feasible=false;}const lots=c.stock.filter(l=>r.ingredients.some(i=>i.catalogId===l.catalogId)&&L().remaining(c,l)>0&&(!l.expiry||l.expiry>=today));const expiry=lots.filter(l=>l.expiry).map(l=>l.expiry).sort()[0]||'9999';return {id:r.id,name:r.name,feasible,expiry,opened:lots.filter(l=>l.opened).length};}).sort((a,b)=>Number(b.feasible)-Number(a.feasible)||a.expiry.localeCompare(b.expiry)||b.opened-a.opened);}
+ function suggestRecipes(d){const c=C().state(d);return c.recipes.filter(r=>!r.archived).map(r=>{let feasible=true;try{L().cookQuote(d,r.id,r.servings);}catch{feasible=false;}const lots=c.stock.filter(l=>r.ingredients.some(i=>i.catalogId===l.catalogId)&&L().remaining(c,l)>0);return {id:r.id,name:r.name,feasible,opened:lots.filter(l=>l.opened).length};}).sort((a,b)=>Number(b.feasible)-Number(a.feasible)||b.opened-a.opened);}
  function priceWatch(d){
   return C().state(d).priceWatch||{stores:[],observations:[],checks:[]};
  }

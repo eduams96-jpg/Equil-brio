@@ -1816,15 +1816,12 @@ body[data-current-view="transactions"] .movement-inline-actions{
 .movement-value-stack .movement-value-cell{line-height:1.05!important;}
 /* @order 3993 */
 .movement-balance-after{
-  display:block;
-  max-width:100%;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  color:var(--muted)!important;
-  font-size:8px!important;
-  font-weight:600!important;
-  line-height:1.05!important;
-  white-space:nowrap;
+  display:grid;
+  gap:1px;
+  color:var(--ink);
+  font-size:12px;
+  line-height:1.25;
+  overflow-wrap:anywhere;
   font-variant-numeric:tabular-nums;
 }
 /* @order 3999 */
@@ -1849,8 +1846,6 @@ body[data-current-view="transactions"] .movement-inline-actions{
 @media(max-width:980px){
   #planner .agenda31-movement{grid-area:movement!important;}
 }
-/* @order 4199 */
-.movement-mobile-actions{display:none;}
 /* @order 4200 */
 .movements-dashboard :is(.movement-kpi,.movements-workbench){
   --ink:#edf7f8;--muted:#aec8cf;--paper:#102f3b;
@@ -1947,7 +1942,8 @@ body[data-current-view="transactions"] .movement-inline-actions{
 }
 /* @order 4254 */
 @media(max-width:700px){
-  .movement-table-row>span:nth-child(8){grid-area:actions;}
+  .movement-table-row>span:nth-child(8){grid-area:balance;}
+  .movement-table-row>span:nth-child(9){grid-area:actions;}
 }
 /* @order 4255 */
 @media(max-width:700px){
@@ -1956,26 +1952,6 @@ body[data-current-view="transactions"] .movement-inline-actions{
     width:100%!important;min-width:0!important;max-width:100%!important;
     flex-wrap:wrap!important;white-space:normal!important;overflow:visible!important;
   }
-}
-/* @order 4256 */
-@media(max-width:700px){
-  body[data-current-view="transactions"] .movement-row-actions-expanded{display:none!important;}
-}
-/* @order 4257 */
-@media(max-width:700px){
-  body[data-current-view="transactions"] .movement-mobile-actions{display:block;}
-}
-/* @order 4258 */
-@media(max-width:700px){
-  .movement-mobile-actions summary{display:inline-flex;align-items:center;min-height:32px;padding:5px 11px;border:1px solid var(--movement-line);border-radius:8px;color:var(--ink);font-weight:700;cursor:pointer;}
-}
-/* @order 4259 */
-@media(max-width:700px){
-  .movement-mobile-actions[open] summary{margin-bottom:8px;}
-}
-/* @order 4260 */
-@media(max-width:700px){
-  .movement-mobile-actions-list{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
 }
 /* @order 5338 */
 .movement-category-icon{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex:0 0 15px}
@@ -2042,3 +2018,276 @@ body[data-current-view="transactions"] .movement-inline-actions :is(button,.link
 
 /* @order 8344 */
 body[data-current-view="transactions"] .movement-table-shell{min-width:0!important;width:100%!important}
+
+/* @order 102500 */
+body.equilibrio-studio #mainContent #transactions.view.active { gap: 9px !important; }
+/* @order 102501 */
+body.equilibrio-studio #mainContent #transactions > .movements-hero { margin: 0 !important; padding: 0 !important; gap: 9px !important; }
+/* @order 102502 */
+body.equilibrio-studio #transactions .movements-heading-line {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  flex-wrap: wrap;
+  gap: 8px 14px !important;
+  margin: 0 !important;
+  padding: 11px 14px !important;
+  border: 1px solid color-mix(in srgb, var(--accent,var(--blue)) 26%, var(--line));
+  border-radius: 14px;
+  background: linear-gradient(110deg,color-mix(in srgb,var(--accent,var(--blue)) 9%,var(--paper)),var(--paper) 69%);
+}
+/* @order 102503 */
+body.equilibrio-studio #transactions .movements-title-block { display: flex !important; flex: 0 1 auto !important; }
+/* @order 102504 */
+body.equilibrio-studio #transactions .movement-create-actions { display: flex !important; gap: 6px !important; margin: 0 !important; }
+/* @order 102505 */
+body.equilibrio-studio #transactions :is(.movement-create-actions,.movement-table-toolbar,.movement-extra-period) .interface-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+/* @order 102506 */
+body.equilibrio-studio #transactions .movements-hero-actions {
+  position: relative;
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center !important;
+  gap: 7px 10px !important;
+  padding: 9px 10px !important;
+  border-radius: 13px;
+}
+/* @order 102507 */
+body.equilibrio-studio #transactions .movements-hero-actions .area-tabs:is(:empty,[hidden]) { display: none !important; }
+/* @order 102508 */
+#transactions .movements-hero-actions .area-tabs { grid-column: 1/-1; }
+/* @order 102509 */
+body.equilibrio-studio #transactions .movement-period-group { min-width: 0; gap: 3px 6px !important; flex-wrap: wrap !important; margin: 0 !important; }
+/* @order 102510 */
+body.equilibrio-studio #transactions .movements-period-control { padding: 0 !important; margin: 0 !important; border: 0 !important; gap: 4px !important; flex-wrap: nowrap !important; }
+/* @order 102511 */
+body.equilibrio-studio #transactions .movements-period-control select { min-width: 0 !important; margin: 0 !important; font-size: 13px !important; }
+/* @order 102512 */
+body.equilibrio-studio #transactions .movement-period-status.is-custom {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  clip-path: none !important;
+  padding: 4px 8px;
+  border-radius: 7px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent,var(--blue)) 13%, var(--paper));
+  font-size: 12px;
+}
+/* @order 102513 */
+body.equilibrio-studio #transactions .movement-table-toolbar { display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; min-width: 0; gap: 7px !important; padding: 0 !important; margin: 0 !important; border: 0 !important; }
+/* @order 102514 */
+body.equilibrio-studio #transactions .movement-search-wrap { display: flex !important; align-items: center; gap: 8px; min-width: 0; min-height: 38px; margin: 0 !important; }
+/* @order 102515 */
+#transactions .movement-search-wrap > span { display: grid; place-items: center; }
+/* @order 102516 */
+body.equilibrio-studio #transactions .movement-search-wrap input { width: 100%; min-width: 0; margin: 0 !important; }
+/* @order 102517 */
+body.equilibrio-studio #transactions .movement-type-tabs { grid-column: 1/-1; margin: 0 !important; gap: 4px !important; }
+/* @order 102518 */
+body.equilibrio-studio #transactions .movement-type-tab { padding: 5px 8px !important; min-height: 32px !important; }
+/* @order 102519 */
+body.equilibrio-studio #transactions .advanced-search { order: 0 !important; position: static !important; width: auto !important; }
+/* @order 102520 */
+body.equilibrio-studio #transactions .advanced-search > details { position: static !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+/* @order 102521 */
+#transactions .advanced-search > details > summary::before { content: none; }
+/* @order 102522 */
+body.equilibrio-studio #transactions .advanced-search > details:not([open]) > .movement-extra-panel { display: none !important; }
+/* @order 102523 */
+#transactions .movement-extra-panel {
+  position: absolute;
+  z-index: 20;
+  inset: calc(100% + 6px) 0 auto auto;
+  max-height: min(63vh, 570px);
+  width: min(760px, 100%);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--paper);
+  box-shadow: 0 10px 32px rgb(0 0 0 / 20%);
+}
+/* @order 102524 */
+#transactions .movement-extra-period { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+/* @order 102525 */
+#transactions .movement-extra-period > :is(details,label) { margin: 0 !important; }
+/* @order 102526 */
+#transactions .movement-extra-period #movementDateOptions:not([open]) .movement-date-range { display: none !important; }
+/* @order 102527 */
+body.equilibrio-studio #transactions .movement-extra-period #movementDateOptions { position: static !important; }
+/* @order 102528 */
+body.equilibrio-studio #transactions .movement-extra-period .movement-date-range { position: static !important; width: auto !important; padding: 7px 0 !important; box-shadow: none !important; }
+/* @order 102529 */
+body.equilibrio-studio #transactions .movement-extra-panel .movement-filter-sidebar {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 !important;
+  margin: 10px 0 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+/* @order 102530 */
+#transactions .movement-extra-panel .movement-filter-section { min-width: 0; margin: 0 !important; padding: 8px !important; border: 1px solid var(--line); border-radius: 9px; }
+/* @order 102531 */
+#transactions .movement-extra-panel .movement-filter-heading > span { display: none; }
+/* @order 102532 */
+#transactions .movement-extra-panel .movement-filter-list { max-height: 165px; overflow: auto; }
+/* @order 102533 */
+body.equilibrio-studio #transactions .movement-extra-panel .advanced-search-actions { margin: 8px 0 0 !important; flex-wrap: wrap; }
+/* @order 102534 */
+body.equilibrio-studio #transactions .movements-overview { min-width: 0; padding: 0 !important; }
+/* @order 102541 */
+body.equilibrio-studio #mainContent #transactions .movements-workbench { grid-template-columns: minmax(0, 1fr) !important; margin: 0 !important; padding: 0 !important; }
+/* @order 102542 */
+@media (max-width: 740px) {
+  body.equilibrio-studio #transactions .movements-hero-actions { grid-template-columns: minmax(0, 1fr); }
+  body.equilibrio-studio #transactions .movement-table-toolbar { grid-template-columns: minmax(0, 1fr) auto !important; }
+  body.equilibrio-studio #transactions .movement-extra-panel .movement-filter-sidebar { grid-template-columns: minmax(0, 1fr); }
+  body.equilibrio-studio #transactions .movement-create-actions button#openMovementHistory { font-size: 0 !important; gap: 0 !important; padding-inline: 8px !important; }
+  body.equilibrio-studio #transactions .movement-create-actions button { min-height: 36px !important; width: auto !important; }
+  body.equilibrio-studio #transactions .movements-heading-line { padding: 8px 10px !important; }
+}
+/* @order 103202 */
+body.equilibrio-studio #mainContent #transactions .movements-hero { gap:16px!important;margin-bottom:16px!important; }
+/* @order 103203 */
+body.equilibrio-studio #mainContent #transactions .movement-kpi-grid { gap:16px!important;margin-block:0!important; }
+/* @order 103204 */
+body.equilibrio-studio #transactions .advanced-search > details[open] > .movement-extra-panel {
+  --filter-top:clamp(72px,13vh,124px);position:fixed;inset:var(--filter-top) 0 auto;z-index:90;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(1120px,calc(100vw - 32px));
+  max-height:calc(100dvh - var(--filter-top) - 16px);padding:0;margin-inline:auto;overflow:hidden;
+  border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 56px rgb(0 0 0 / 40%);
+}
+/* @order 103205 */
+.movement-filter-header { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line); }
+/* @order 103206 */
+.movement-filter-header h3 { margin:0 0 2px;font-size:19px; }
+/* @order 103207 */
+.movement-filter-header span { font-size:12px;color:var(--muted); }
+/* @order 103208 */
+.movement-filter-body { padding:14px 18px;overflow:auto;overscroll-behavior:contain; }
+/* @order 103209 */
+.movement-filter-body h4 { margin:0 0 8px;font-size:14px; }
+/* @order 103210 */
+body.equilibrio-studio #transactions .movement-extra-panel .movement-filter-sidebar { margin-block:14px!important;gap:12px!important; }
+/* @order 103211 */
+#transactions .movement-extra-panel .movement-filter-list { max-height:235px; }
+/* @order 103212 */
+#transactions .movement-filter-body .filter-grid { display:grid;grid-template-columns:repeat(2,minmax(100px,.65fr)) minmax(135px,1fr);gap:10px; }
+/* @order 103213 */
+.movement-saved-views { margin-top:14px;padding-top:12px;border-top:1px solid var(--line); }
+/* @order 103214 */
+.movement-saved-view { display:inline-flex;flex-wrap:wrap;gap:6px;margin:0 10px 6px 0; }
+/* @order 103215 */
+body.equilibrio-studio #transactions .movement-extra-panel .advanced-search-actions { margin:0!important;padding:10px 18px;border-top:1px solid var(--line);gap:8px; }
+/* @order 103216 */
+.movement-extra-panel footer > .primary { margin-inline-start:auto; }
+/* @order 103217 */
+@media(max-width:740px) {
+  body.equilibrio-studio #transactions .advanced-search > details[open] > .movement-extra-panel { --filter-top:48px;width:calc(100vw - 20px); }
+  #transactions .movement-filter-body .filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #transactions .movement-filter-body .filter-grid > label:last-child { grid-column:1/-1; }
+  body.equilibrio-studio #mainContent #transactions :is(.movements-hero,.movement-kpi-grid) { gap:12px!important; }
+}
+/* @order 102543 */
+body.equilibrio-studio #mainContent #transactions .movements-overview { margin: 0 !important; }
+/* @order 102544 */
+@media (max-width: 700px) {
+  body.equilibrio-studio #mainContent #transactions .movement-table-row {
+    grid-template-columns: 19px minmax(0,1fr) auto !important;
+    grid-template-areas: "check description value" "check date balance" "check category status" "check account actions" !important;
+    row-gap: 4px !important;
+  }
+  body.equilibrio-studio #mainContent #transactions .movement-status-cell { justify-self: end; justify-items: end; text-align: end; }
+  body.equilibrio-studio #mainContent #transactions .movement-table-row > span:last-child { align-self: center; justify-self: end; }
+}
+/* @order 102710 */
+#transactions .movement-status-cell { display:grid; justify-items:start; gap:5px; }
+/* @order 102711 */
+#transactions .movement-status-heading { white-space:normal; line-height:1.2; }
+/* @order 102712 */
+#transactions .movement-balance-after small { color:var(--muted); font-size:10px; }
+/* @order 102713 */
+body.equilibrio-studio #transactions .movement-extra-period :is(#movementHistoryToggle,#movementDateOptions > summary,.movement-sort-wrap select,.movement-view-switch button) {
+  min-height:38px !important; height:38px !important; margin:0 !important;
+}
+/* @order 102714 */
+body.equilibrio-studio #transactions .movement-extra-period #movementDateOptions {
+  display:flex !important; flex-wrap:wrap !important; gap:8px !important;
+  margin:0 !important; padding:0 !important; border:0 !important; background:none !important;
+}
+/* @order 102715 */
+body.equilibrio-studio #transactions .movement-extra-period #movementDateOptions[open] { flex:1 0 100% !important; }
+/* @order 102716 */
+body.equilibrio-studio #transactions .movement-extra-period #movementDateOptions > summary {
+  background:var(--paper); color:var(--ink); border-radius:9px;
+}
+/* @order 102717 */
+body.equilibrio-studio #transactions #movementDateOptions[open] > .movement-date-range {
+  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) auto;
+  gap:6px !important; flex:1 1 270px; max-width:390px;
+  min-width:0; margin:0 !important; padding:0 !important;
+}
+/* @order 102718 */
+body.equilibrio-studio #transactions #movementDateOptions[open] .movement-date-range label { min-width:0; }
+/* @order 102719 */
+body.equilibrio-studio #transactions #movementDateOptions[open] .movement-date-range input {
+  width:100% !important; min-width:0 !important; height:38px !important; min-height:38px !important;
+  border:1px solid var(--line) !important; border-radius:8px; background:var(--paper) !important;
+}
+/* @order 102720 */
+body.equilibrio-studio #mainContent #transactions .movements-overview .movement-kpi {
+  min-width:0; min-height:72px !important; padding:8px 11px !important; gap:9px;
+}
+/* @order 102721 */
+#transactions .movements-overview .movement-kpi-icon { width:38px; height:38px; flex-basis:38px; font-size:22px; }
+/* @order 102722 */
+body.equilibrio-studio #mainContent #transactions .movements-overview .movement-kpi p { margin:0 !important; font-size:11px !important; line-height:1.2 !important; }
+/* @order 102723 */
+#transactions .movements-overview .movement-kpi strong { font-size:20px; margin:2px 0 3px; }
+/* @order 102724 */
+@media (max-width:740px) {
+  body.equilibrio-studio #transactions .movements-overview { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  body.equilibrio-studio #mainContent #transactions .movements-overview .movement-kpi { gap:7px; padding:7px 8px !important; }
+  #transactions .movements-overview .movement-kpi-icon { width:27px; height:27px; flex-basis:27px; font-size:17px; }
+  #transactions .movements-overview .movement-kpi strong { font-size:clamp(15px,4vw,20px); overflow-wrap:anywhere; }
+}
+/* @order 102800 */
+#transactions :is(.movement-balance-heading,.movement-balance-cell) { text-align:end; }
+/* @order 102801 */
+#transactions .movement-balance-after { justify-items:end; font-size:13px; }
+/* @order 102802 */
+#transactions .movement-balance-caption,
+#transactions .movement-extra-action { display:none !important; }
+/* @order 102803 */
+@media (min-width:1280px) {
+  #transactions .movement-table-row > span:last-child { container: movement-actions / inline-size; }
+  @container movement-actions (min-width:184px) {
+    #transactions .movement-extra-action { display:inline-grid !important; }
+  }
+}
+/* @order 102804 */
+@media (max-width:700px) {
+  #transactions .movement-balance-cell { justify-self:end; }
+  #transactions .movement-balance-caption { display:block !important; color:var(--muted); font-size:10px; }
+}
+/* @order 102919 */
+body[data-current-view="transactions"] .movement-menu-portal.has-inline-shortcuts .movement-overflow-shortcut { display:none !important; }
+
+/* @order 103005 */
+body.equilibrio-studio #transactions .movement-balance-after strong.is-in-credit { color:#14714e!important; background:#e9f6ef; }
+/* @order 103006 */
+body.equilibrio-studio #transactions .movement-balance-after strong.is-overdrawn { color:#a12539!important; background:#fdebef; }
+/* @order 103007 */
+body[data-theme=dark].equilibrio-studio #transactions .movement-balance-after strong.is-in-credit { color:#78e8b3!important; background:#17342d; }
+/* @order 103008 */
+body[data-theme=dark].equilibrio-studio #transactions .movement-balance-after strong.is-overdrawn { color:#ffb1ba!important; background:#40242e; }
+/* @order 103009 */
+#transactions .movement-balance-after strong { display:inline-block; justify-self:end; padding:3px 7px; border-radius:6px; white-space:nowrap; }

@@ -1,10 +1,11 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { chromium, browserLaunchOptions } = require('./_browser.cjs');
-const path = require('node:path');
-const root = path.resolve(__dirname,'..');
+const { createServer } = require('../serve.cjs');
 
 async function main() {
+  const server = createServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
     browser = await chromium.launch(browserLaunchOptions());
@@ -12,14 +13,7 @@ async function main() {
     page.setDefaultTimeout(6000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const origin = 'http://equilibrio.invalid';
-    await page.route('**/*', route => {
-      const url = new URL(route.request().url());
-      const file = path.resolve(root, decodeURIComponent(url.pathname).slice(1) || 'index.html');
-      if (url.origin !== origin || !file.startsWith(root + path.sep)) return route.abort();
-      return route.fulfill({path:file});
-    });
-    await page.goto(origin);
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.evaluate(() => {
       document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
       data = F.empty();
@@ -114,21 +108,33 @@ async function main() {
     assert.match(await water.locator('.ut-kpi').first().innerText(), /22,00/);
     await page.evaluate(() => navigate('weeklyHub'));
     const comparison = page.locator('#weeklyHub #analysisComparisons');
+    const openReview = async route => {
+      const summary = page.locator('#topPrimaryNavigation [data-area="Resumo"]');
+      if (!await summary.isVisible()) await page.locator('#topNavigationToggle').click();
+      await summary.click();
+      await page.locator('#topSummaryPages [data-top-destination="' + route + '"]').click();
+    };
     assert.equal(await comparison.isVisible(),false);
-    await page.locator('#weeklyHub [data-review-topic=comparison]').click();
+    await openReview('reviewMonthHub');
     assert.ok(await comparison.isVisible());
     await comparison.locator('select').selectOption('year');
     const reference = await comparison.locator('.section-head p').innerText();
-    await page.locator('#weeklyHub [data-review-topic=overview]').click();
-    await page.locator('#weeklyHub [data-review-topic=comparison]').click();
+    const monthlyDraft = page.locator('#weeklyHub .monthly-note [name=summary]');
+    const draft = 'Confirmar a próxima despesa antes de fechar';
+    await monthlyDraft.fill(draft);
+    await openReview('weeklyHub');
+    await openReview('reviewMonthHub');
+    assert.equal(await monthlyDraft.inputValue(), draft);
     assert.equal(await comparison.locator('select').inputValue(),'year');
     assert.equal(await comparison.locator('.section-head p').innerText(),reference);
     await page.evaluate(() => {month=FinancePlus.monthAdd(month,-1);render();});
+    assert.notEqual(await monthlyDraft.inputValue(), draft);
     assert.notEqual(await comparison.locator('.section-head p').innerText(),reference);
     assert.deepEqual(errors,[]);
     console.log('CRUD de planos, proteção partilhada, simulação, previsões e histórico OK.');
   } finally {
     await browser?.close();
+    await new Promise(resolve => server.close(resolve));
   }
 }
 main().catch(error => {console.error(error);process.exitCode=1;});

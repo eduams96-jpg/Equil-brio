@@ -2032,7 +2032,7 @@ body:not([data-theme="dark"]) ::-webkit-scrollbar-thumb,html[data-theme="light"]
 /* @order 48109 */
 body:not([data-theme="dark"]) ::-webkit-scrollbar-thumb:hover,html[data-theme="light"]::-webkit-scrollbar-thumb:hover{background:rgba(23,44,52,.4);background-clip:content-box}
 /* @order 48110 */
-@media(min-width:1181px){body.equilibrio-studio #appTopbar{grid-template-columns:auto minmax(0,1fr) auto!important;column-gap:14px!important;row-gap:0!important;padding:8px 20px!important;align-items:center!important}body.equilibrio-studio #appTopbar .top-primary-nav{justify-content:flex-start!important;gap:4px!important}body.equilibrio-studio #appTopbar .top-primary-nav>button{padding:7px 11px!important;min-height:36px!important}body.equilibrio-studio #appTopbar .topbar-tools{grid-column:auto!important;gap:8px!important;flex-wrap:nowrap!important;align-items:center!important}body.equilibrio-studio #appTopbar .top-search-slot{width:146px!important;max-width:146px!important;flex:0 1 146px!important;transition:width .18s ease,max-width .18s ease}body.equilibrio-studio #appTopbar .top-search-slot:focus-within{width:210px!important;max-width:210px!important;flex-basis:210px!important}}
+@media(min-width:1181px){body.equilibrio-studio #appTopbar{grid-template-columns:auto minmax(0,1fr) auto!important;column-gap:14px!important;row-gap:0!important;padding:8px 20px!important;align-items:center!important}body.equilibrio-studio #appTopbar .top-primary-nav{justify-content:flex-start!important;gap:4px!important}body.equilibrio-studio #appTopbar .top-primary-nav .top-nav-link{padding:7px 11px!important;min-height:36px!important}body.equilibrio-studio #appTopbar .topbar-tools{grid-column:auto!important;gap:8px!important;flex-wrap:nowrap!important;align-items:center!important}body.equilibrio-studio #appTopbar .top-search-slot{width:146px!important;max-width:146px!important;flex:0 1 146px!important;transition:width .18s ease,max-width .18s ease}body.equilibrio-studio #appTopbar .top-search-slot:focus-within{width:210px!important;max-width:210px!important;flex-basis:210px!important}}
 /* @order 48111 */
 body.equilibrio-studio #appTopbar .top-space-slot,body.equilibrio-studio #appTopbar .space-picker{width:auto!important;max-width:none!important;flex:0 0 auto!important}
 /* @order 48112 */
@@ -2053,11 +2053,11 @@ body.equilibrio-studio[data-theme="dark"],body.equilibrio-studio[data-theme="dar
 /* @order 48202 */
 body.equilibrio-studio[data-theme="dark"] #appTopbar{background:#0f1115!important;border-bottom:1px solid rgba(255,255,255,.08)!important;box-shadow:none!important}
 /* @order 48203 */
-body.equilibrio-studio[data-theme="dark"] #appTopbar .top-primary-nav>button{color:#9ca3af!important;background:transparent!important;border-color:transparent!important}
+body.equilibrio-studio[data-theme="dark"] #appTopbar .top-primary-nav .top-nav-link{color:#9ca3af!important;background:transparent!important;border-color:transparent!important}
 /* @order 48204 */
-body.equilibrio-studio[data-theme="dark"] #appTopbar .top-primary-nav>button:hover{color:#f3f4f6!important;background:rgba(255,255,255,.055)!important}
+body.equilibrio-studio[data-theme="dark"] #appTopbar .top-primary-nav .top-nav-link:hover{color:#f3f4f6!important;background:rgba(255,255,255,.055)!important}
 /* @order 48205 */
-body.equilibrio-studio[data-theme="dark"] #appTopbar .top-primary-nav>button.active{color:#ecfdf5!important;background:rgba(16,185,129,.16)!important;border-color:rgba(16,185,129,.28)!important}
+body.equilibrio-studio[data-theme="dark"] #appTopbar .top-primary-nav .top-nav-link.active{color:#ecfdf5!important;background:rgba(16,185,129,.16)!important;border-color:rgba(16,185,129,.28)!important}
 /* @order 48206 */
 body.equilibrio-studio[data-theme="dark"] #appTopbar .top-context-controls>button,body.equilibrio-studio[data-theme="dark"] #appTopbar .topbar-tools>button:not(.primary):not(#topNoticesButton){background:transparent!important;border-color:transparent!important;color:#9ca3af!important;border-radius:9px!important}
 /* @order 48207 */
@@ -2859,3 +2859,721 @@ body[data-theme="dark"] #dashboard :is(.summary-month-arrow,.summary-month-picke
 #weeklyHub #reviewWorkflow.rv-grid { gap:clamp(16px,1.6vw,24px)!important }
 /* @order 79173 */
 #plansBoard .decision-premises>summary { cursor:pointer; font-weight:600; padding-block:12px }
+
+/* @order 102300 */
+#mainContent > :is(#casaShopping, #casaStock).active { gap: 10px; }
+/* @order 102352 */
+#mainContent > :is(#casaShopping, #casaStock) > :is(.cs-head, .cp-head) {
+  margin-block-end: 0 !important;
+  padding-block: 13px !important;
+}
+/* @order 102301 */
+#casaShopping .cs-list-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* @order 102302 */
+#casaShopping .cs-list-overview strong { color: var(--ink); margin-inline-start: 4px; font-variant-numeric: tabular-nums; }
+/* @order 102303 */
+#casaShopping .cs-preparation-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1.34fr) minmax(224px, 1fr);
+  gap: 8px 12px;
+  align-items: start;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+/* @order 102304 */
+#casaShopping .cs-preparation-tools .cs-add {
+  display: grid !important;
+  grid-template-columns: minmax(0,1.8fr) minmax(95px,1fr) auto auto !important;
+  gap: 8px !important;
+  align-items: end;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+/* @order 102305 */
+#casaShopping .cs-preparation-tools :is(label, input, .cs-search) { min-width: 0; margin: 0 !important; }
+/* @order 102306 */
+#casaShopping .cs-list-filters { display: flex; gap: 8px; align-items: center; }
+/* @order 102307 */
+#casaShopping .cs-list-filters .cs-search { flex: 1; }
+/* @order 102308 */
+#casaShopping .cs-list-actions { flex: 0 0 auto; position: relative; }
+/* @order 102309 */
+#casaShopping .cs-preparation-tools :is(.cs-stores,.cs-pills) { margin: 0 !important; display: flex; flex-wrap: wrap; gap: 5px !important; }
+/* @order 102353 */
+#casaShopping .cs-preparation-tools :is(.cs-stores,.cs-pills) button { padding-inline: 9px !important; }
+/* @order 102310 */
+#casaShopping .cs-groups { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 12px; }
+/* @order 102311 */
+#casaShopping .cs-category + .cs-category { border-top: 1px solid var(--line); padding-top: 7px; }
+/* @order 102312 */
+#casaShopping .cs-category h4 {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+/* @order 102313 */
+#casaShopping .cs-group .casa-shop-row {
+  grid-template-columns: minmax(0, 1fr) minmax(92px, auto) auto !important;
+  gap: 4px 16px !important;
+  padding: 6px 8px !important;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+/* @order 102314 */
+#casaShopping .cs-group .casa-shop-row.is-done {
+  background: color-mix(in srgb, var(--blue) 8%, var(--paper)) !important;
+  opacity: 1;
+}
+/* @order 102315 */
+#casaShopping .cs-group .casa-shop-row > .casa-actions { grid-column: 3 !important; grid-row: 1; min-width: 0; }
+/* @order 102316 */
+#casaShopping .cs-group .casa-shop-check b { overflow-wrap: anywhere; }
+/* @order 102317 */
+#casaShopping .cs-group :is(.casa-shop-note,.casa-shop-price small) { overflow-wrap: anywhere; }
+/* @order 102318 */
+#casaShopping .cs-group .casa-shop-row > .casa-actions > button { min-height: 34px !important; }
+/* @order 102319 */
+#casaShopping.casa-in-store .cs-group .casa-shop-row { padding-block: 9px !important; }
+/* @order 102320 */
+#casaShopping.casa-in-store .cs-group .casa-shop-check b { font-size: 16px; }
+/* @order 102321 */
+#casaShopping .cs-cartbar {
+  position: sticky;
+  bottom: 8px;
+  z-index: 15;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--blue) 55%, var(--line));
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 5px 22px rgb(0 0 0 / 16%);
+}
+/* @order 102322 */
+#casaShopping .cs-cartbar :is(small,p) { margin: 0; color: var(--muted); font-size: 12px; }
+/* @order 102323 */
+#casaShopping .cs-cartbar strong { display: block; font-size: 21px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+/* @order 102324 */
+#casaShopping .cs-cartbar button { white-space: normal; }
+/* @order 102325 */
+#casaShopping .shopping-promotions { margin-top: 12px; }
+/* @order 102326 */
+#casaStock .pantry-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(142px, 1fr);
+  gap: 8px 12px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+/* @order 102327 */
+#casaStock .pantry-tools label { min-width: 0; margin: 0 !important; }
+/* @order 102328 */
+#casaStock .pantry-tools .casa-pantry-locations { grid-column: 1/-1; margin: 0 !important; }
+/* @order 102354 */
+body.equilibrio-studio #mainContent #casaStock .pantry-tools button.secondary[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent, var(--blue)) 23%, var(--paper)) !important;
+  border-color: var(--accent, var(--blue)) !important;
+  color: var(--ink) !important;
+}
+/* @order 102329 */
+#casaStock .pantry-stock-status { margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+/* @order 102330 */
+#casaStock .pantry-products {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 370px),1fr));
+  align-items: start;
+  gap: 12px;
+}
+/* @order 102331 */
+#casaStock .pantry-product { min-width: 0; margin: 0; padding: 13px 15px; }
+/* @order 102332 */
+#casaStock .pantry-product > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* @order 102333 */
+#casaStock .pantry-product > header h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+/* @order 102334 */
+#casaStock .pantry-product > header span { flex-shrink: 0; color: var(--muted); font-size: 13px; }
+/* @order 102335 */
+#casaStock .pantry-product > header strong { color: var(--ink); font-size: 23px; font-variant-numeric: tabular-nums; }
+/* @order 102336 */
+#casaStock .pantry-location { border-top: 1px solid var(--line); margin-top: 9px; padding-top: 8px; }
+/* @order 102337 */
+#casaStock .pantry-location-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 10px;
+}
+/* @order 102338 */
+#casaStock .pantry-location-line > span { display: flex; flex-wrap: wrap; gap: 3px 4px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+/* @order 102339 */
+#casaStock .pantry-location-line > span strong { white-space: nowrap; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* @order 102340 */
+#casaStock .pantry-location :is(.casa-actions button,summary) { min-height: 34px; }
+/* @order 102341 */
+#casaStock .pantry-lots > summary {
+  padding-block: 5px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* @order 102342 */
+#casaStock .pantry-lot-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,auto);
+  gap: 5px 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+/* @order 102343 */
+#casaStock .pantry-lot-row small { display: block; color: var(--muted); font-size: 12px; }
+/* @order 102344 */
+#casaStock .pantry-lot-row .casa-lot-origin { margin: 0; justify-self: end; }
+/* @order 102345 */
+#casaStock .pantry-lot-row > .casa-actions { grid-column: 1/-1; margin: 0; flex-wrap: wrap; }
+/* @order 102346 */
+#casaStock .pantry-lot-actions summary { display: list-item; padding: 6px; cursor: pointer; font-size: 12px; }
+/* @order 102347 */
+#casaStock .pantry-history { margin-top: 14px; }
+/* @order 102348 */
+@media (max-width: 920px) {
+  #casaShopping .cs-preparation-tools { grid-template-columns: minmax(0,1fr); }
+}
+/* @order 102349 */
+@media (max-width: 640px) {
+  #casaShopping .cs-preparation-tools .cs-add { grid-template-columns: minmax(0,1.5fr) minmax(0,1fr) !important; }
+  #casaShopping .cs-preparation-tools .cs-add > button { grid-column: auto !important; padding-inline: 8px; }
+  #casaShopping .cs-group .casa-shop-row { grid-template-columns: minmax(0,1fr) minmax(74px,auto) !important; }
+  #casaShopping .cs-group .casa-shop-row > .casa-actions { grid-column: 1/-1 !important; grid-row: auto; }
+  #casaShopping .cs-cartbar { grid-template-columns: minmax(0,1fr) auto; gap: 3px 9px; }
+  #casaShopping .cs-cartbar p { grid-column: 1; grid-row: 2; }
+  #casaShopping .cs-cartbar #casaCheckout { grid-column: 2; grid-row: 1/3; }
+  #casaStock > .cp-head .casa-actions { display: flex !important; flex-wrap: wrap; }
+  #casaStock > .cp-head .casa-actions button { width: auto !important; padding-inline: 9px; }
+}
+/* @order 102350 */
+#casaStock .pantry-products > .casa-empty { grid-column: 1/-1; }
+/* @order 102351 */
+body.equilibrio-studio:has(#casaShopping.active.casa-in-store) {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+/* @order 102355 */
+.casa-pane-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* @order 102356 */
+.casa-pane-title h2 { margin: 0 !important; }
+/* @order 102357 */
+.casa-page-icon,
+#casaShopping :is(.cs-metric-icon,.cs-store-icon),
+#casaStock .pantry-product-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border: 1px solid color-mix(in srgb, var(--accent, var(--blue)) 32%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent, var(--blue)) 15%, var(--paper));
+  color: color-mix(in srgb, var(--accent, var(--blue)) 65%, var(--ink));
+}
+/* @order 102358 */
+.casa-page-icon .interface-icon { width: 23px; height: 23px; }
+/* @order 102359 */
+body.equilibrio-studio #mainContent > :is(#casaShopping,#casaStock,#casaPurchases) > .casa-pane-head {
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 14px 16px !important;
+  border: 1px solid color-mix(in srgb, var(--accent, var(--blue)) 28%, var(--line)) !important;
+  border-radius: 15px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--accent, var(--blue)) 10%, var(--paper)), var(--paper) 69%) !important;
+}
+/* @order 102360 */
+#mainContent :is(#casaShopping,#casaStock) :is(button,summary) .interface-icon {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+}
+/* @order 102361 */
+#mainContent :is(#casaShopping,#casaStock) :is(.cs-group,.pantry-location,.cs-cartbar,.cs-preparation-tools) button:has(.interface-icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+/* @order 102362 */
+#casaShopping .cs-list-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 0;
+}
+/* @order 102363 */
+#casaShopping .cs-metric {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+/* @order 102364 */
+#casaShopping .cs-list-overview .cs-metric {
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+/* @order 102365 */
+#casaShopping .cs-metric strong { display: block; margin: 0; color: var(--ink); font-size: 22px; line-height: 1.18; font-variant-numeric: tabular-nums; }
+/* @order 102366 */
+#casaShopping .cs-metric-icon { width: 35px; height: 35px; border-radius: 9px; }
+/* @order 102367 */
+#casaShopping .cs-metric-icon .interface-icon { width: 17px; height: 17px; }
+/* @order 102368 */
+#casaShopping .cs-metric-partial {
+  align-self: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink) 7%, var(--paper));
+  color: var(--muted);
+  font-size: 11px;
+}
+/* @order 102369 */
+#casaShopping .cs-list-actions summary .interface-icon { margin-inline-end: 4px; }
+/* @order 102370 */
+#casaShopping .cs-group .cs-store-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+/* @order 102371 */
+#casaShopping .cs-group .cs-store-icon { width: 30px; height: 30px; border-radius: 8px; }
+/* @order 102372 */
+#casaShopping .cs-group .cs-store-icon .interface-icon { width: 16px; height: 16px; }
+/* @order 102373 */
+#casaShopping .cs-group h3 { margin-bottom: 0 !important; align-items: center; }
+/* @order 102374 */
+body.equilibrio-studio #mainContent #casaShopping .casa-shop-check input[type="checkbox"] {
+  appearance: none;
+  flex: 0 0 22px;
+  display: grid;
+  place-content: center;
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+  padding: 0 !important;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--muted) 65%, var(--line)) !important;
+  background: var(--paper) !important;
+  cursor: pointer;
+}
+/* @order 102375 */
+body.equilibrio-studio #mainContent #casaShopping .casa-shop-check input[type="checkbox"]:checked {
+  border-color: var(--blue) !important;
+  background: var(--blue) !important;
+}
+/* @order 102376 */
+#casaShopping .casa-shop-check input[type="checkbox"]:checked::after {
+  content: '';
+  width: 9px;
+  height: 5px;
+  margin-top: -2px;
+  border: solid white;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+/* @order 102377 */
+#casaShopping .casa-shop-check input[type="checkbox"]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent, var(--blue)) 70%, var(--ink)); outline-offset: 3px; }
+/* @order 102378 */
+#casaShopping .cs-cartbar {
+  border-radius: 15px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--accent, var(--blue)) 15%, var(--paper)), var(--paper) 70%);
+  box-shadow: 0 7px 25px rgb(0 0 0 / 23%);
+}
+/* @order 102379 */
+#casaStock .pantry-tools { padding: 10px 12px; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); }
+/* @order 102380 */
+#casaStock .pantry-search { position: relative; display: block; }
+/* @order 102381 */
+#casaStock .pantry-search .interface-icon { position: absolute; inset: 50% auto auto 12px; transform: translateY(-50%); width: 17px; height: 17px; color: var(--muted); pointer-events: none; }
+/* @order 102382 */
+body.equilibrio-studio #mainContent #casaStock #casaStockSearch { padding-inline-start: 37px !important; }
+/* @order 102383 */
+#casaStock .pantry-product > header { align-items: center; }
+/* @order 102384 */
+#casaStock .pantry-product-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* @order 102385 */
+#casaStock .pantry-product .pantry-product-icon { width: 32px; height: 32px; border-radius: 8px; }
+/* @order 102386 */
+#casaStock .pantry-product-icon .interface-icon { width: 16px; height: 16px; }
+/* @order 102387 */
+#casaStock .pantry-amount { padding: 3px 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent, var(--blue)) 8%, var(--paper)); }
+/* @order 102388 */
+#casaStock .pantry-location-line > span { align-items: center; }
+/* @order 102389 */
+#casaStock .pantry-location-line > span .interface-icon { width: 15px; height: 15px; color: var(--muted); }
+/* @order 102390 */
+#casaStock .pantry-lot-row .pantry-lot-state.is-opened { color: color-mix(in srgb, var(--accent, var(--blue)) 60%, var(--ink)); }
+/* @order 102391 */
+#casaStock .pantry-history summary .interface-icon { margin-inline: 5px 6px; }
+/* @order 102392 */
+@media (max-width: 640px) {
+  body.equilibrio-studio #mainContent > :is(#casaShopping,#casaStock,#casaPurchases) > .casa-pane-head { align-items: flex-start !important; padding: 11px !important; }
+  .casa-page-icon { width: 35px; height: 35px; border-radius: 9px; }
+  .casa-page-icon .interface-icon { width: 20px; height: 20px; }
+  .casa-pane-title { gap: 9px; }
+  #casaShopping .cs-list-overview { gap: 6px; }
+  #casaShopping .cs-list-overview .cs-metric { padding: 7px 8px; }
+  #casaShopping .cs-metric { gap: 4px 6px; }
+  #casaShopping .cs-metric-icon { width: 24px; height: 24px; border-radius: 6px; }
+  #casaShopping .cs-metric-icon .interface-icon { width: 13px; height: 13px; }
+  #casaShopping .cs-metric strong { font-size: 18px; }
+  #casaShopping.casa-in-store > .cs-head .casa-actions button { padding-inline: 8px !important; gap: 5px !important; }
+  #casaShopping .cs-cartbar { padding: 8px 10px; }
+  #casaShopping .cs-cartbar #casaCheckout { padding-inline: 10px; }
+  #casaShopping .cs-cartbar #casaCheckout .interface-icon { display: none; }
+  #casaStock .pantry-tools { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+/* @order 102393 */
+#casaShopping.casa-in-store .cs-group .casa-shop-row:first-of-type { border-top: 0 !important; }
+/* @order 102394 */
+#casaStock .pantry-tools button:has(.interface-icon) { gap: 5px !important; }
+/* @order 102395 */
+#casaShopping .cs-row-more summary .interface-icon { stroke-width: 2.6px; }
+/* @order 102650 */
+body.equilibrio-studio #mainContent > :is(#casaMeals,#casaConsumos,#casaPrices) > .casa-pane-head {
+  align-items:center !important;gap:8px !important;margin:0 0 8px !important;padding:11px 14px !important;
+  border:1px solid color-mix(in srgb,var(--blue) 32%,var(--line)) !important;border-radius:14px;
+  background:linear-gradient(110deg,color-mix(in srgb,var(--blue) 12%,var(--paper)),var(--paper) 69%) !important;
+}
+/* @order 102651 */
+#casaMeals .meal-toolbar {
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:7px;
+  padding:7px 9px;border:1px solid var(--line);border-radius:11px;background:var(--paper);
+}
+/* @order 102652 */
+#casaMeals .meal-counts { display:flex;flex-wrap:wrap;align-items:center;gap:6px; }
+/* @order 102653 */
+#casaMeals .meal-counts span { padding:3px 7px;border-radius:6px;background:color-mix(in srgb,var(--ink) 6%,var(--paper));color:var(--muted);font-size:12px; }
+/* @order 102654 */
+#casaMeals .meal-week-tools { position:relative;margin:0 !important;padding:0 !important;border:0 !important;background:none !important; }
+/* @order 102655 */
+#casaMeals .meal-week-tools > summary { display:flex;align-items:center;gap:5px;min-height:37px;padding:5px 9px;border:1px solid var(--line);border-radius:9px;cursor:pointer; }
+/* @order 102656 */
+#casaMeals .meal-week-tools:not([open]) > div { display:none !important; }
+/* @order 102657 */
+#casaMeals .meal-week-tools > div { position:absolute;z-index:5;inset:calc(100% + 5px) 0 auto auto;display:grid;gap:5px;width:max-content;max-width:85vw;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--paper);box-shadow:0 6px 22px rgb(0 0 0 / 18%); }
+/* @order 102658 */
+#casaMeals :is(.meal-week-tools summary,.cm-day-add,.meal-toolbar button,.casa-connection) .interface-icon,
+#casaConsumos .utility-view-tabs .interface-icon { width:14px;height:14px;vertical-align:middle;margin-inline-end:4px; }
+/* @order 102659 */
+body.equilibrio-studio #mainContent #casaMeals[data-meal-view="today"] .cm-grid { grid-template-columns:minmax(0,1fr) !important; }
+/* @order 102660 */
+#casaMeals .cm-day .cm-empty-text { margin:5px 0;color:var(--muted);font-size:12px; }
+/* @order 102661 */
+#casaMeals .cm-day .cm-day-add { width:auto;margin-top:7px;min-height:34px !important; }
+/* @order 102662 */
+body.equilibrio-studio #mainContent #casaMeals[data-meal-view="today"] .cm-slot {
+  display:grid !important;grid-template-columns: minmax(95px,.55fr) minmax(0,1.3fr) auto !important;
+  gap:7px;align-items:center;min-height:60px;
+}
+/* @order 102663 */
+body.equilibrio-studio #mainContent #casaMeals[data-meal-view="today"] .cm-slot > * { grid-column:auto !important; }
+/* @order 102664 */
+#casaConsumos .utility-view-tabs { justify-self:start;margin:0 !important; }
+/* @order 102665 */
+#casaConsumos .utility-period-card .ut-card-head h3 { display:flex;gap:7px;align-items:center; }
+/* @order 102666 */
+#casaConsumos .ut-card-head .casa-page-icon { width:30px;height:30px;border-radius:8px; }
+/* @order 102667 */
+#casaConsumos .ut-card-head .casa-page-icon .interface-icon { width:16px;height:16px; }
+/* @order 102668 */
+#casaConsumos .ut-invoices-history .u-table-scroll { max-height:430px;overflow:auto; }
+/* @order 102669 */
+@media (max-width:640px) {
+  body.equilibrio-studio #mainContent > :is(#casaMeals,#casaConsumos,#casaPrices) > .casa-pane-head { padding:9px 10px !important; }
+  body.equilibrio-studio #mainContent #casaMeals[data-meal-view="today"] .cm-slot { grid-template-columns:minmax(0,1fr) !important; }
+}
+/* @order 102670 */
+:is(#casaMeals,#casaConsumos) .cat-seg { border:1px solid var(--line); }
+/* @order 102671 */
+:is(#casaMeals,#casaConsumos) .cat-seg button.active {
+  background:color-mix(in srgb,var(--blue) 14%,var(--paper));color:var(--ink);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 35%,var(--line));
+}
+/* @order 102830 */
+#casaHome .casa-home-week { grid-column:1/-1; }
+/* @order 102831 */
+#casaHome .casa-home-week-covered { margin:10px 0 0 !important; font-size:12px !important; line-height:1.4; }
+/* @order 102832 */
+#casaHome .casa-home-attention { min-width:0; height:100%; align-self:stretch; }
+/* @order 102833 */
+#casaHome .casa-home-attention .panel-heading h3 { font-size:14px; }
+/* @order 102834 */
+#casaShopping .cs-preparation-tools { gap:12px 18px; padding:14px; }
+/* @order 102835 */
+#casaShopping .cs-group .casa-shop-row .casa-actions { display:flex; flex-wrap:wrap; gap:5px; justify-content:flex-end; }
+/* @order 102836 */
+#casaShopping .cs-group .casa-shop-row :is(.cs-remove-item,[data-shop-move],[data-shop-quantity],[data-shop-missing]) { flex:0 0 auto; padding-inline:8px !important; }
+/* @order 102837 */
+#casaShopping .cs-remove-item { color:var(--red) !important; }
+/* @order 102838 */
+@media(max-width:1050px) {
+  #casaShopping .cs-remove-item span { display:none; }
+}
+/* @order 102839 */
+@media(max-width:760px) {
+  #casaShopping .cs-group .casa-shop-row .casa-actions { justify-content:flex-start; }
+}
+/* @order 102840 */
+#casaShopping .shopping-promo-progress { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; margin:9px 0; }
+/* @order 102841 */
+#casaShopping .shopping-promo-progress > div { display:grid; gap:5px; min-width:0; color:var(--muted); font-size:12px; }
+/* @order 102842 */
+#casaShopping .shopping-promo-progress > div > span { display:flex; flex-wrap:wrap; gap:4px 8px; justify-content:space-between; }
+/* @order 102843 */
+#casaShopping .shopping-promo-progress progress { display:block; width:100%; min-width:0; height:8px; accent-color:var(--green); }
+/* @order 102844 */
+#casaShopping .shopping-promo-progress > div:first-child progress { accent-color:var(--blue); }
+/* @order 102845 */
+#casaShopping .shopping-promo-eligibility { padding:7px 9px !important; margin:10px 0 0 !important; }
+/* @order 102846 */
+#casaShopping .shopping-promo-eligibility ul { margin:8px 0 0; padding:0; list-style:none; max-height:220px; overflow:auto; }
+/* @order 102847 */
+#casaShopping .shopping-promo-eligibility li { display:flex; justify-content:space-between; gap:8px; padding:4px 2px; border-top:1px solid var(--line); font-size:12px; }
+/* @order 102848 */
+#casaStock .pantry-history-tools { display:flex; padding:8px 0; }
+/* @order 102849 */
+.pantry-history-tools label { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); }
+/* @order 102850 */
+.pantry-history-tools select { width:min(190px, 100%); }
+/* @order 102851 */
+.pantry-timeline { display:grid; gap:12px; max-height:430px; overflow:auto; padding:2px 6px 6px 0; }
+/* @order 102852 */
+.pantry-timeline h4 { margin:0 0 5px; font-size:12px; color:var(--muted); }
+/* @order 102853 */
+.pantry-timeline ul { margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+/* @order 102854 */
+.pantry-timeline li { display:grid; grid-template-columns:minmax(0,1fr) max-content max-content; align-items:center; gap:12px; padding:8px 12px; font-size:13px; }
+/* @order 102855 */
+.pantry-timeline li+li { border-top:1px solid var(--line); }
+/* @order 102856 */
+.pantry-timeline li small { display:block; margin-top:2px; color:var(--muted); overflow-wrap:anywhere; }
+/* @order 102857 */
+.pantry-event-kind { border-radius:999px; padding:3px 8px; background:var(--soft); color:var(--muted); font-size:11px; }
+/* @order 102858 */
+.pantry-event-kind.is-consume { background:color-mix(in srgb,var(--blue) 15%,var(--paper)); color:var(--ink); }
+/* @order 102859 */
+.pantry-event-kind.is-waste { background:color-mix(in srgb,var(--red,#ca5d5d) 20%,var(--paper)); color:var(--ink); }
+/* @order 102860 */
+.pantry-event-kind.is-return { background:color-mix(in srgb,var(--green) 18%,var(--paper)); color:var(--ink); }
+/* @order 102861 */
+#casaStock .pantry-products :is(.pantry-product,.pantry-product-card) { border-top-color:color-mix(in srgb,var(--blue) 32%,var(--line)); }
+/* @order 102920 */
+#casaStock .pantry-products { grid-template-columns:repeat(auto-fill,minmax(min(100%,395px),1fr)); }
+/* @order 102921 */
+#casaStock .pantry-product > header { align-items:center; }
+/* @order 102922 */
+#casaStock .pantry-location .casa-actions button { min-height:32px!important; padding-block:4px!important; }
+/* @order 102923 */
+@media(min-width:1200px){
+  #casaShopping .cs-preparation-tools { grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); }
+}
+/* @order 102862 */
+#casaMeals .meal-day-controls { display:flex; gap:6px; align-items:end; flex-wrap:wrap; }
+/* @order 102863 */
+#casaMeals .meal-day-controls label { display:grid; gap:3px; margin:0; color:var(--muted); font-size:12px; }
+/* @order 102864 */
+#casaMeals .meal-day-controls button { display:inline-grid; place-items:center; width:36px; min-height:36px; padding:0; }
+/* @order 102865 */
+#casaMeals .meal-day-controls .interface-icon,
+#casaMeals .meal-slot-label .interface-icon { width:16px; height:16px; }
+/* @order 102866 */
+#casaMeals .meal-slot-label { display:inline-flex; align-items:center; gap:6px; color:var(--blue); }
+/* @order 102867 */
+#casaMeals .cm-slot.is-done .meal-slot-label { color:var(--green); }
+/* @order 102868 */
+.gift-records { display:grid; gap:6px; }
+/* @order 102869 */
+.gift-list button.gift-record { display:grid; width:100%; min-width:0; grid-template-columns:34px minmax(0,1fr) max-content max-content; align-items:center; gap:9px; text-align:left; padding:7px 9px; border:1px solid var(--line); border-radius:11px; color:var(--ink); background:var(--paper); }
+/* @order 102870 */
+.gift-list button.gift-record[aria-pressed=true] { border-color:color-mix(in srgb,var(--blue) 52%,var(--line)); background:color-mix(in srgb,var(--blue) 10%,var(--paper)); }
+/* @order 102871 */
+.gift-record-icon,.catalog-product-mark { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:color-mix(in srgb,var(--blue) 14%,var(--paper)); color:var(--blue); }
+/* @order 102872 */
+.gift-record-icon svg,.catalog-product-mark svg,.dossier2-avatar svg,.eq-avatar svg,.equipment-warranty-alert h3 svg { width:18px; height:18px; }
+/* @order 102873 */
+.gift-record-name { min-width:0; }
+/* @order 102874 */
+.gift-record-name :is(strong,small) { display:block; overflow-wrap:anywhere; }
+/* @order 102875 */
+.gift-record-name small,.gift-record-value { color:var(--muted); font-size:12px; }
+/* @order 102876 */
+.catalog-product-identity { display:flex; gap:9px; align-items:center; min-width:0; }
+/* @order 102877 */
+.catalog-product-mark { flex:none; }
+/* @order 102878 */
+#casaStores .cat-store { border-top:2px solid color-mix(in srgb,var(--blue) 36%,var(--line)); }
+/* @order 102879 */
+#casaStores .cat-store .store-coverage { padding:8px 0; }
+/* @order 102880 */
+#casaStores .cat-store-stats>div { background:color-mix(in srgb,var(--blue) 6%,var(--paper)); border:1px solid var(--line); border-radius:9px; padding:8px; }
+/* @order 102881 */
+#casaPrices .cp-price-filters { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+/* @order 102882 */
+#casaPrices .cp-price-filters button[aria-pressed=true] { background:color-mix(in srgb,var(--blue) 14%,var(--paper)); color:var(--ink); border-color:color-mix(in srgb,var(--blue) 48%,var(--line)); }
+/* @order 102883 */
+.dossier2-head .casa-pane-title { gap:8px; }
+/* @order 102884 */
+.dossier2 .dossier2-fact.is-dates { border-color:color-mix(in srgb,var(--blue) 32%,var(--line)); background:color-mix(in srgb,var(--blue) 7%,var(--paper)); }
+/* @order 102885 */
+.equipment-warranty-alert h3 { display:flex; align-items:center; gap:8px; }
+/* @order 102886 */
+.utility-controls { display:flex; align-items:end; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+/* @order 102887 */
+.utility-year { display:grid; gap:4px; font-size:12px; color:var(--muted); }
+/* @order 102888 */
+.utility-year select { min-width:145px; }
+/* @order 102889 */
+.utility-period-card { --utility-accent:var(--blue); }
+/* @order 102890 */
+.utility-period-card[data-utility-service=electricity] { --utility-accent:#d5a231; }
+/* @order 102891 */
+.utility-period-card .ut-kpi { border-top:2px solid color-mix(in srgb,var(--utility-accent) 48%,var(--line)); }
+/* @order 102892 */
+.utility-period-card .ut-card-head .casa-page-icon { color:var(--utility-accent); }
+/* @order 102893 */
+#mainContent #casaAnalytics .casa-analytics-actions .u-split-period { height:auto; gap:5px!important; padding:4px; background:var(--paper); }
+/* @order 102894 */
+body #mainContent #casaAnalytics .casa-analytics-actions .u-split-period button.secondary { width:32px!important; min-width:32px!important; min-height:32px!important; border:0!important; border-radius:8px!important; background:color-mix(in srgb,var(--blue) 10%,var(--paper))!important; padding:0!important; }
+/* @order 102895 */
+#mainContent #casaAnalytics .casa-analytics-actions .u-split-period select { min-height:32px!important; color:var(--ink); padding:0 6px!important; }
+/* @order 102896 */
+#casaAnalytics .ca-col.is-current :is(b,small) { color:var(--blue); font-weight:750; }
+/* @order 102897 */
+#casaAnalytics .ca-bar b { color:color-mix(in srgb,var(--c) 64%,var(--ink)); }
+/* @order 102898 */
+#casaAnalytics .ca-card-head h3 { color:var(--ink); }
+/* @order 102899 */
+@media(max-width:500px){
+  .gift-list button.gift-record { grid-template-columns:30px minmax(0,1fr) max-content; }
+  .gift-record-value { grid-column:2/-1; justify-self:start; }
+  .pantry-timeline li { gap:6px; padding-inline:8px; }
+}
+
+/* @order 103003 */
+#mainContent #casaAnalytics .casa-analysis-period { display:grid; grid-template-columns:36px minmax(114px,1fr) 36px; align-items:center; gap:5px; max-width:100%; }
+/* @order 103004 */
+#mainContent #casaAnalytics .casa-analysis-period input { width:100%; min-width:0; margin:0!important; min-height:36px!important; padding-block:4px!important; }
+/* @order 103036 */
+#casaHome .ch-priorities .casa-home-attention.ch-panel { border:1px solid color-mix(in srgb,var(--blue) 42%,var(--line))!important; border-top:2px solid var(--blue)!important; margin:0; }
+/* @order 103037 */
+#casaHome .casa-home-attention .panel-heading h3 { font-size:16px!important; }
+/* @order 103038 */
+#casaMeals .cm-day { border-top:3px solid color-mix(in srgb,var(--blue) 46%,var(--line))!important; }
+/* @order 103039 */
+#casaMeals .cm-day.is-today { border-top-color:var(--green)!important; background:color-mix(in srgb,var(--green) 7%,var(--paper))!important; }
+/* @order 103040 */
+#casaMeals .cm-day > h3 { justify-content:flex-start; gap:8px; padding-bottom:7px; border-bottom:1px solid var(--line); }
+/* @order 103041 */
+#casaMeals .cm-day > h3 b { align-self:center; font-size:20px; }
+/* @order 103042 */
+#casaMeals .cm-day .cm-slot { border-inline-start:3px solid var(--blue); }
+/* @order 103043 */
+#casaMeals .cm-day .cm-slot.is-done { border-inline-start-color:var(--green); }
+/* @order 103044 */
+#casaGifts :is(.gift-list,.gift-detail) { border-top:3px solid color-mix(in srgb,#bb788d 73%,var(--line)); }
+/* @order 103045 */
+#casaGifts .gift-record-icon { background:color-mix(in srgb,#bb788d 18%,var(--paper)); color:color-mix(in srgb,#bb788d 72%,var(--ink)); }
+/* @order 103046 */
+#casaGifts .gift-records .gift-record[aria-pressed=true] { border-color:color-mix(in srgb,#bb788d 76%,var(--line)); background:color-mix(in srgb,#bb788d 12%,var(--paper)); }
+/* @order 103047 */
+#casaEquipment .eq-equipment-list tr:has(.u-record-button[aria-pressed=true]) { background:color-mix(in srgb,var(--blue) 11%,var(--paper)); }
+/* @order 103048 */
+#casaEquipment .eq-card .eq-card-head { margin:-5px -5px 8px; padding:10px; border-radius:10px; background:color-mix(in srgb,var(--blue) 9%,var(--paper)); }
+/* @order 103049 */
+:is(#casaVehicles,#casaHousing) .dossier2-hero { position:relative; border-block-start:3px solid var(--dossier-tone,var(--blue))!important; }
+/* @order 103050 */
+#casaHousing { --dossier-tone:#bb864a; }
+/* @order 103051 */
+#casaVehicles { --dossier-tone:#658bd4; }
+/* @order 103052 */
+:is(#casaVehicles,#casaHousing) .dossier2 .dossier2-title { background:color-mix(in srgb,var(--dossier-tone) 10%,var(--paper)); border-radius:10px; padding:10px; }
+/* @order 103053 */
+:is(#casaVehicles,#casaHousing) .dossier2 .dossier2-avatar { color:color-mix(in srgb,var(--dossier-tone) 70%,var(--ink)); background:color-mix(in srgb,var(--dossier-tone) 22%,var(--paper)); }
+/* @order 103054 */
+#casaProducts .catalog-list-row { border-inline-start:3px solid color-mix(in srgb,var(--blue) 60%,var(--line))!important; padding-inline-start:11px!important; }
+/* @order 103055 */
+#casaProducts .catalog-row-stock { background:color-mix(in srgb,var(--green) 10%,var(--paper)); border-radius:8px; padding:4px 8px; }
+/* @order 103056 */
+#casaStores .cat-store .store-coverage { border-block:1px solid var(--line); padding-block:9px; margin-block:7px; }
+/* @order 103057 */
+#casaPrices .cp-price-filters { padding:8px; border:1px solid var(--line); border-radius:12px; background:color-mix(in srgb,var(--blue) 7%,var(--paper)); }
+/* @order 103058 */
+#casaPrices .casa-price-card.is-best { border-inline-start:3px solid var(--green)!important; }
+/* @order 103059 */
+#casaStock .pantry-product > header { padding:8px; background:color-mix(in srgb,var(--blue) 9%,var(--paper)); border-radius:9px; }
+/* @order 103060 */
+#casaStock .pantry-product .pantry-location { margin-top:5px; padding:6px 6px 0; border:1px solid var(--line); border-radius:9px; }
+/* @order 103061 */
+#casaShopping .shopping-promotion { border-top:3px solid var(--accent,var(--blue))!important; }
+/* @order 103062 */
+#casaShopping .promo-progress-stage { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:color-mix(in srgb,var(--blue) 7%,var(--paper)); }
+/* @order 103063 */
+#casaShopping .promo-progress-stage.is-unlocked { background:color-mix(in srgb,var(--green) 11%,var(--paper)); }
+/* @order 103064 */
+#casaShopping .promo-progress-stage > span { align-items:center; }
+/* @order 103065 */
+#casaShopping .promo-progress-stage .interface-icon { width:16px; height:16px; }
+/* @order 103066 */
+#casaShopping .promo-progress-stage small { color:var(--ink); font-weight:650; }
+/* @order 103067 */
+#casaShopping .shopping-promo-eligibility b { padding:2px 6px; border-radius:5px; font-size:11px; background:color-mix(in srgb,var(--green) 15%,var(--paper)); }
+/* @order 103068 */
+#casaShopping .shopping-promo-eligibility b.is-excluded { background:color-mix(in srgb,var(--red) 17%,var(--paper)); }
+/* @order 103070 */
+@media(min-width:1050px) {
+  #casaStock .pantry-products { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  #casaGifts .gift-workspace { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:start; }
+}
+/* @order 103071 */
+#casaMeals .cm-day > h3 small { font-size:13px; font-weight:700; color:var(--ink); }
+/* @order 103072 */
+#casaMeals .cm-day > h3 b { min-width:30px; text-align:center; border-radius:8px; background:var(--soft); }
+/* @order 103073 */
+#casaProducts .catalog-list-controls { padding:8px; background:color-mix(in srgb,var(--blue) 7%,var(--paper)); border-radius:10px; }
+/* @order 103074 */
+#casaStores .cat-store-stats dd { font-size:clamp(16px,2vw,24px); }
+/* @order 103075 */
+#casaShopping .shopping-promo-eligibility b.is-pending { background:color-mix(in srgb,#bb864a 22%,var(--paper)); }

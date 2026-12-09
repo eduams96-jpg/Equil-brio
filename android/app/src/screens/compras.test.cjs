@@ -131,11 +131,11 @@ test('os nomes são escapados', () => {
   assert.ok(html.includes('&lt;img src=x'));
 });
 
-test('folha «Conferir artigo» tem embalagens, preço, guardar em, validade e nota', () => {
+test('folha «Conferir artigo» tem embalagens, preço, guardar em e nota', () => {
   const ledger = demo();
   const html = compras.item(ctx(ledger), { id: queued(ledger).id });
   assert.match(html, /<h1>Conferir artigo<\/h1>/);
-  for (const name of ['packages', 'price', 'location', 'expiry', 'note']) assert.match(html, new RegExp('name="' + name + '"'));
+  for (const name of ['packages', 'price', 'location', 'note']) assert.match(html, new RegExp('name="' + name + '"'));
   assert.match(html, /id="shop-item-save"/);
   assert.match(html, /id="shop-item-remove"/);
   assert.match(html, /data-page="compras"/);
@@ -163,7 +163,7 @@ test('payloads das operações são os aceites por house.shopping', () => {
   assert.throws(() => compras.addValues({ name: ' ', qty: '1' }), /nome/);
   assert.throws(() => compras.queueValues({ catalogId: 'c', storeId: 's', qty: '0' }), /quantidade/);
   assert.deepEqual(compras.updateValues({ packages: '2', price: '1,5', location: 'Despensa', expiry: '2027-01-01', note: 'x' }, true),
-    { operation: 'update', purchaseOverride: { packages: 2, price: 1.5 }, location: 'Despensa', expiry: '2027-01-01', note: 'x' });
+    { operation: 'update', purchaseOverride: { packages: 2, price: 1.5 }, location: 'Despensa', note: 'x' });
   assert.equal(compras.updateValues({ packages: '', price: '', location: '', expiry: '', note: '' }, false).purchaseOverride, undefined);
   assert.throws(() => compras.updateValues({ packages: '0', price: '1', location: '', expiry: '', note: '' }, true), /embalagens/);
 });
@@ -189,7 +189,7 @@ test('isDirty compara os campos iniciais e ignora espaços nas pontas', () => {
   assert.equal(compras.isDirty(initial, { ...initial, packages: ' 3 ' }), false);
   assert.equal(compras.isDirty(initial, { ...initial, note: 'Integral' }), true);
   assert.equal(compras.isDirty(initial, { ...initial, packages: '4' }), true);
-  assert.equal(compras.isDirty(initial, { ...initial, expiry: '2027-01-01' }), true);
+  assert.equal(compras.isDirty(initial, { ...initial, expiry: '2027-01-01' }), false);
   assert.equal(compras.isDirty({ qty: '1', name: '' }, { qty: '1', name: '' }), false);
   assert.equal(compras.isDirty({ qty: '1', name: '' }, { qty: '2', name: '' }), true);
   assert.equal(compras.isDirty({ qty: '1', name: '' }, { qty: '1', name: 'Sal' }), true);

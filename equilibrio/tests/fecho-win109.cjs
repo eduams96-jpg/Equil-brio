@@ -73,9 +73,10 @@ test('1. Centro de avisos geral: agregação, prioridades, filtros, não-mutaç�
     warranty: soonDate
   });
 
-  // Validades alimentares
+  // Lote importado de uma versão com validades
   const prodId = Casa.saveProduct(d, { name: 'Iogurte Natural', category: 'Laticínios', unit: 'un' });
-  const lotId = CasaLife.lot(d, { catalogId: prodId, qty: 4, location: 'Frigorífico', expiry: soonDate, opened: false });
+  const lotId = CasaLife.lot(d, { catalogId: prodId, qty: 4, location: 'Frigorífico', opened: false });
+  d.casa.stock.find(lot => lot.id === lotId).expiry = soonDate;
 
   // Rotina doméstica
   const routine = Dossiers.saveRoutine(d, {
@@ -104,7 +105,7 @@ test('1. Centro de avisos geral: agregação, prioridades, filtros, não-mutaç�
   });
 
   const res = Dossiers.notices(d, { today });
-  assert.ok(res.rows.length >= 10, 'Deve agregar pagamentos, garantias, validades, rotinas e renovações ativas');
+  assert.ok(res.rows.length >= 9, 'Deve agregar pagamentos, garantias, rotinas e renovações ativas');
   assert.ok(res.rows.some(n => n.id === 'pending:pp-overdue' && n.effectiveState === 'overdue' && n.priority === 'high'));
   assert.ok(res.rows.some(n => n.id === 'pending:pp-soon' && n.area === 'payments'));
   assert.ok(!res.rows.some(n => n.id === 'pending:pp-paid'), 'Compromisso já pago não deve surgir nos avisos ativos');
@@ -114,7 +115,7 @@ test('1. Centro de avisos geral: agregação, prioridades, filtros, não-mutaç�
   assert.ok(!res.rows.some(n => n.id === 'subscription:sub-cancelled'), 'Subscrição cancelada não surge como ativa');
   assert.ok(res.rows.some(n => n.id === `warranty-eq:${eq.id}:${soonDate}` && n.area === 'warranties'));
   assert.ok(res.rows.some(n => n.id === `warranty-tx:tx-paid:${soonDate}` && n.area === 'warranties'));
-  assert.ok(res.rows.some(n => n.id === `food-expiry:${lotId}:${soonDate}` && n.area === 'food'));
+  assert.ok(!res.rows.some(n => n.id === `food-expiry:${lotId}:${soonDate}`));
   assert.ok(res.rows.some(n => n.id === `routine:${routine.id}:${overdueDate}` && n.area === 'routines'));
   assert.ok(res.rows.some(n => n.id === `vehicle:${veh.id}:nextInspectionDate:${overdueDate}` && n.area === 'dossiers'));
   assert.ok(res.rows.some(n => n.id === `housing:${house.id}:insuranceDate:${soonDate}` && n.area === 'dossiers'));
@@ -132,7 +133,7 @@ test('1. Centro de avisos geral: agregação, prioridades, filtros, não-mutaç�
   });
 
   Dossiers.reviewNotice(d, 'pending:pp-overdue', 'snoozed', futureSnooze);
-  Dossiers.reviewNotice(d, `food-expiry:${lotId}:${soonDate}`, 'dismissed');
+  Dossiers.reviewNotice(d, `warranty-eq:${eq.id}:${soonDate}`, 'dismissed');
   Dossiers.reviewNotice(d, `routine:${routine.id}:${overdueDate}`, 'paid');
 
   const snapshotAfter = JSON.stringify({
@@ -149,7 +150,7 @@ test('1. Centro de avisos geral: agregação, prioridades, filtros, não-mutaç�
 
   const activeNow = Dossiers.notices(d, { today }).rows;
   assert.ok(!activeNow.some(n => n.id === 'pending:pp-overdue'));
-  assert.ok(!activeNow.some(n => n.id === `food-expiry:${lotId}:${soonDate}`));
+  assert.ok(!activeNow.some(n => n.id === `warranty-eq:${eq.id}:${soonDate}`));
   assert.ok(!activeNow.some(n => n.id === `routine:${routine.id}:${overdueDate}`));
 
   // Quando a data de adiamento passa, o aviso volta a aparecer
@@ -163,8 +164,8 @@ test('1. Centro de avisos geral: agregação, prioridades, filtros, não-mutaç�
   assert.ok(activeNextMonth.some(n => n.id === `routine:${routine.id}:${nextDue}`), 'Nova ocorrência com data diferente deve gerar novo aviso');
 
   // Reativar aviso dispensado
-  Dossiers.restoreNotice(d, `food-expiry:${lotId}:${soonDate}`);
-  assert.ok(Dossiers.notices(d, { today, area: 'food' }).rows.some(n => n.id === `food-expiry:${lotId}:${soonDate}`));
+  Dossiers.restoreNotice(d, `warranty-eq:${eq.id}:${soonDate}`);
+  assert.ok(Dossiers.notices(d, { today, area: 'warranties' }).rows.some(n => n.id === `warranty-eq:${eq.id}:${soonDate}`));
 });
 
 test('2. Equipamentos, rotinas domésticas e custo acumulado sem dupla contagem', () => {

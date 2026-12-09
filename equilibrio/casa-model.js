@@ -197,6 +197,35 @@
     if(old)Object.assign(old,product);else draft.casa.catalog.push(product);return product.id;
   }
   function saveProduct(d,input){return change(d,(draft,F)=>writeProduct(draft,F,input));}
+  function saveReceiptPrices(d, transactionId, input) {
+    return change(d,(draft,F)=>{
+      const transaction=draft.transactions.find(row=>row.id===transactionId);
+      if(!transaction||transaction.type!=='expense'||!transaction.attachment)throw Error('O talão já não está associado a uma despesa.');
+      if(!Array.isArray(input.rows)||!input.rows.length||input.rows.length>41)throw Error('Seleciona os artigos a guardar.');
+      const house=draft.casa, name=String(input.storeName||'').trim();
+      let store=input.storeId?house.stores.find(row=>row.id===input.storeId):house.stores.find(row=>nameKey(row.name)===nameKey(name));
+      if(!store&&!input.storeId&&name&&name.length<=160){store={id:F.id(),name,archived:false};house.stores.push(store);}
+      if(!store||store.archived)throw Error('Escolhe uma loja ativa ou indica uma nova.');
+      let added=0;
+      for(const row of input.rows){
+        const itemName=String(row.name||'').trim();
+        let product=row.catalogId?house.catalog.find(p=>p.id===row.catalogId):house.catalog.find(p=>nameKey(p.name)===nameKey(itemName)&&p.unit===row.unit);
+        if(!product&&!row.catalogId){const id=writeProduct(draft,F,{name:itemName,unit:row.unit});product=house.catalog.find(p=>p.id===id);}
+        if(!product||product.archived)throw Error('Escolhe um produto ativo ou indica um novo.');
+        if(row.unit!==product.unit)throw Error('Confirma a unidade usada pelo produto do catálogo.');
+        const {packageQty,price}=row;
+        if(!quantity(packageQty)||!Number.isFinite(price)||price<=0||F.money(price)!==price||!Number.isSafeInteger(F.cents(price)))throw Error('Confirma o tamanho e o preço por embalagem.');
+        const samePrice=entry=>entry.catalogId===product.id&&entry.packageQty===packageQty&&entry.price===price;
+        const saved=house.priceHistory.some(entry=>entry.receiptTransactionId===transaction.id&&entry.storeId===store.id&&samePrice(entry));
+        const bought=house.purchases.some(purchase=>purchase.transactionId===transaction.id&&purchase.storeId===store.id&&purchase.items.some(samePrice));
+        if(saved||bought)continue;
+        house.priceHistory.push({id:F.id(),catalogId:product.id,storeId:store.id,packageQty,price,date:F.validDate(transaction.receiptDate)?transaction.receiptDate:transaction.date,source:'Talão',receiptTransactionId:transaction.id});
+        added++;
+      }
+      if(!added)throw Error('Estes preços já constam do histórico deste talão.');
+      return added;
+    });
+  }
   // Os produtos deixaram de ter categoria: esta limpeza retira as antigas (geral e por loja) de uma vez.
   function clearProductCategories(d){return change(d,draft=>{let count=0;for(const p of draft.casa.catalog){const byStore=p.storeCategories&&Object.keys(p.storeCategories).length;if(!p.category&&!byStore)continue;p.category='';if(p.storeCategories)p.storeCategories={};count++;}return count;});}
   // Eliminar só é possível sem histórico; com compras, stock, receitas ou consumos o produto deve ser arquivado.
@@ -229,8 +258,17 @@
     const pkgQty=(input.packageQty===''||input.packageQty===null||input.packageQty===undefined)?(product.offers[storeId]?.packageQty||1):Number(input.packageQty);
     const numPrice=(input.price===''||input.price===null||input.price===undefined)?0:Number(input.price);
     const old=product.offers[storeId],url=productUrl(input.url??old?.url),priceChanged=!old||old.packageQty!==pkgQty||old.price!==numPrice;
-    product.offers[storeId]={...old,packageQty:pkgQty,price:numPrice,date:priceChanged?F.today():old.date,url};
-    if(priceChanged&&numPrice>0)draft.casa.priceHistory.push({id:F.id(),catalogId:product.id,storeId,packageQty:pkgQty,price:numPrice,date:F.today(),source:'manual'});
+    const locallyConfirmed=input.confirmPrice===true&&numPrice>0;
+    const offer={...old,packageQty:pkgQty,price:numPrice,date:priceChanged||locallyConfirmed?F.today():old.date,url};
+    if(input.packageSpec!==undefined){
+      const pack=parseOfferPackage(input.packageSpec,product.unit,pkgQty);
+      if(pack.qty!==pkgQty)throw Error('A descrição da embalagem não corresponde à quantidade.');
+      offer.packageSpec=pack.spec;
+    }else if(old?.packageQty!==pkgQty)delete offer.packageSpec;
+    product.offers[storeId]=offer;
+    const comparisonChanged=old&&old.packageSpec!==offer.packageSpec&&JSON.stringify(offerComparison(old,product.unit))!==JSON.stringify(offerComparison(offer,product.unit));
+    if((priceChanged||comparisonChanged)&&numPrice>0)
+      draft.casa.priceHistory.push({id:F.id(),catalogId:product.id,storeId,packageQty:pkgQty,price:numPrice,date:F.today(),source:'manual',...(offer.packageSpec?{packageSpec:offer.packageSpec}:{})});
   }
   function setOffersBatch(d, changes){return change(d,(draft,F)=>{
     if(!Array.isArray(changes))throw Error('Alterações de preços inválidas.');
@@ -289,6 +327,49 @@
     if (fromUnit === 'kg' && toUnit === 'g') return Math.round(qty * 1000 * 1000) / 1000;
     if (fromUnit === 'g' && toUnit === 'kg') return Math.round((qty / 1000) * 1000) / 1000;
     return null;
+  }
+  const physicalUnits={L:[1,'L'],cl:[.01,'L'],ml:[.001,'L'],kg:[1,'kg'],g:[.001,'kg'],m:[1,'m']};
+  function parseOfferPackage(value, stockUnit, stockQuantity) {
+    const spec=String(value??'').trim();
+    if(!spec||spec.length>80||!validUnit(stockUnit))throw Error('Indica a quantidade comprada, por exemplo 6 × 250 ml.');
+    const pack=parseUnitSpec(spec,stockUnit);
+    const formatted=spec.replace(/\s*[x×]\s*(?=\d)/gi,' × ');
+    const total=convertCompatibleQty(pack.qty,pack.unit,stockUnit);
+    if(total===null){
+      const measurement=Object.hasOwn(physicalUnits,pack.unit)?physicalUnits[pack.unit]:null;
+      if(!measurement||Object.hasOwn(physicalUnits,stockUnit))throw Error('Usa uma unidade compatível com a unidade de stock ('+stockUnit+').');
+      const count=stockQuantity??(['pack','caixa'].includes(stockUnit)?1:Number(/^(\d+) × /.exec(formatted)?.[1]||1));
+      if(!quantity(count))throw Error('Indica uma quantidade válida para o stock.');
+      return{qty:count,spec:formatted,comparisonQty:pack.qty*measurement[0],comparisonUnit:measurement[1]};
+    }
+    if(!quantity(total)||convertCompatibleQty(total,stockUnit,pack.unit)!==pack.qty)
+      throw Error('A quantidade não pode ser representada em '+stockUnit+'. Revê a unidade de stock ou a embalagem.');
+    return{qty:total,spec:formatted};
+  }
+  function offerPackageParts(spec, unit) {
+    const raw=String(spec??'').trim();
+    const pack=/^(\d+)\s*[x×]\s*(.+)$/i.exec(raw);
+    const content=pack?pack[2]:raw;
+    const measured=parseUnitSpec(content,unit);
+    return{count:pack?Number(pack[1]):1,amount:measured.qty,unit:measured.unit};
+  }
+  function storedOfferPackage(offer,unit){
+    if(!offer?.packageSpec)return null;
+    try{
+      const pack=parseOfferPackage(offer.packageSpec,unit,offer.packageQty);
+      return pack.qty===offer.packageQty?pack:null;
+    }catch{return null;}
+  }
+  function offerComparison(offer,unit,pack=storedOfferPackage(offer,unit)){
+    const basis=pack?.comparisonUnit||unit,amount=pack?.comparisonQty||offer.packageQty;
+    const [scale,label]=physicalUnits[basis]||[1,basis];
+    return{basis,amount,label,per:offer.price/(amount*scale)};
+  }
+  function compareOffers(offers,unit){
+    const priced=offers.filter(o=>o.price>0).map(o=>({...o,comparison:offerComparison(o,unit)}));
+    const comparable=priced.every(o=>o.comparison.label===priced[0].comparison.label);
+    if(comparable)priced.sort((a,b)=>a.comparison.per-b.comparison.per);
+    return{offers:priced,best:comparable?priced[0]:null};
   }
   function parseMoneyValue(raw){
     if(raw===null||raw===undefined||String(raw).trim()==='')return 0;
@@ -397,7 +478,7 @@
               qty: maxStockUnits,
               origin: 'manual',
               location: 'Despensa',
-              expiry: '',
+
               opened: false
             });
             stockLotsUpdated++;
@@ -434,7 +515,9 @@
       const price=edit ? edit.price : offer.price;
       if(!Number.isSafeInteger(packages)||packages<1||!Number.isFinite(price)||price<=0||F.money(price)!==price)throw Error('Confirma a quantidade de embalagens e o preço de cada artigo.');
       const actualQty=packages*Math.round(offer.packageQty*1000)/1000;
-      const item={name:p.name,catalogId:p.id,unit:p.unit,requestedQty:edit?actualQty:row.requestedQty,packages,packageQty:offer.packageQty,qty:actualQty,price,total:packages*F.cents(price)/100,location:row.location||'',expiry:row.expiry||''};
+      const item={name:p.name,catalogId:p.id,unit:p.unit,requestedQty:edit?actualQty:row.requestedQty,packages,packageQty:offer.packageQty,qty:actualQty,price,total:packages*F.cents(price)/100,location:row.location||''};
+      const packaging=storedOfferPackage(offer,p.unit);
+      if(packaging)item.packageSpec=packaging.spec;
       if(!Number.isSafeInteger(F.cents(item.total))||!quantity(item.qty))throw Error('Quantidade ou total fora dos limites.');
       if(!groups.has(s.id))groups.set(s.id,{storeId:s.id,store:s.name,items:[],total:0});
       const g=groups.get(s.id);g.items.push(item);g.total=F.money(g.total+item.total);
@@ -455,7 +538,7 @@
       draft.casa.purchases.push(p);
       if(input.account)linkDraft(draft,F,p,input.account,input.category);
       for(const i of p.items){const offer=draft.casa.catalog.find(product=>product.id===i.catalogId).offers[p.storeId];if(offer.price===i.price&&(!offer.date||offer.date<input.date))offer.date=input.date;}
-      p.items.forEach((i,line)=>draft.casa.stock.push({id:F.id(),purchaseId:p.id,line,catalogId:i.catalogId,qty:i.qty,unit:i.unit,location:i.location,expiry:i.expiry}));ids.push(p.id);
+      p.items.forEach((i,line)=>draft.casa.stock.push({id:F.id(),purchaseId:p.id,line,catalogId:i.catalogId,qty:i.qty,unit:i.unit,location:i.location}));ids.push(p.id);
     }
     draft.casa.shopping=draft.casa.shopping.filter(s=>!input.ids.includes(s.id));return ids;
   });}
@@ -519,7 +602,7 @@
     let changed=0;const prepared=rows.map(r=>{const base=nameKey(r.name);if(!split.has(base))return{...r};changed++;const pk=pack(r),brand=brandPacks.has(base+'|'+pk)?' · '+String(r.brand||'Sem marca').trim():'',variant=linkVariants.has(base+'|'+pk+'|'+nameKey(r.storeName||''))&&r.url?' · '+r.storeName+' · Oferta '+code(r.url):'';return{...r,name:r.name+' · '+labels.get(base+'|'+pk)+brand+variant};});
     return{rows:prepared,separatedRows:changed,separatedNames:split.size};
   }
-  const api = {catalogVariants,delimitedTable,catalogTableRows,productUrl,stockUnits,parseUnitSpec,convertCompatibleQty,importCatalogTable,validatePreservedAttachment,categoryPaths,state,validate,addPurchase,link,removePurchase,shopping,saveStore,saveProduct,removeProduct,clearProductCategories,saveProductOffers,setOffer,setOffersBatch,queueProduct,quote,checkout,change,attachMovement,correctPurchase};
+  const api = {catalogVariants,delimitedTable,catalogTableRows,productUrl,stockUnits,parseUnitSpec,convertCompatibleQty,parseOfferPackage,offerPackageParts,storedOfferPackage,offerComparison,compareOffers,importCatalogTable,validatePreservedAttachment,categoryPaths,state,validate,addPurchase,link,removePurchase,shopping,saveStore,saveProduct,saveReceiptPrices,removeProduct,clearProductCategories,saveProductOffers,setOffer,setOffersBatch,queueProduct,quote,checkout,change,attachMovement,correctPurchase};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CasaFinance = Object.freeze(api);
 })(typeof globalThis === 'object' ? globalThis : this);

@@ -326,7 +326,7 @@
       ["assets", "Bem", "assetsHub"], ["investments", "Investimento", "investmentsHub"],
     ]) for (const item of d[list] || []) add(kind, item.id, item.name || item.category, item.type || "", route);
     for (const p of d.casa?.purchases || []) add("Compra Casa", p.id, p.store,
-      p.date, "casaPurchases", [p.receiptText || "", ...p.items.map(i => [i.name, i.sourceName, i.category].join(" "))].join(" "));
+      p.date, "casaShopping", [p.receiptText || "", ...p.items.map(i => [i.name, i.sourceName, i.category].join(" "))].join(" "));
     for (const e of d.practical?.equipment || []) {
       add("Equipamento", e.id, e.name, [e.notes, e.warranty ? "Garantia " + e.warranty : ""].filter(Boolean).join(" "), "casaEquipment", [e.document?.name || "", e.document?.text || ""].join(" "));
       if (e.document) add("Comprovativo", e.id, e.document.name, e.name + (e.purchaseDate ? " " + e.purchaseDate : ""), "documentsHub", e.document.text || "");

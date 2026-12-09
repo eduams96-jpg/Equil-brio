@@ -220,64 +220,59 @@
     // render so its inputs and existing event handlers remain intact. It is
     // deliberately kept near the top because this is the primary decision tool.
     if (decisionSimulator) decisions.querySelector(".decisions-overview")?.after(decisionSimulator);
-    const totals = F.totals(data, month),
-      selected = new Date(month + "-01T12:00:00"),
-      previousDate = new Date(selected.getFullYear(), selected.getMonth() - 1, 1),
-      previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, "0")}`,
-      previousTotals = F.totals(data, previousMonth),
-      yearAgoMonth = `${selected.getFullYear() - 1}-${String(selected.getMonth() + 1).padStart(2, "0")}`,
-      yearAgoTotals = F.totals(data, yearAgoMonth),
-      monthExpenses = F.expenseEntries(data, month),
-      categoryTotals = [...monthExpenses.reduce((map, e) => map.set(e.category, F.money((map.get(e.category) || 0) + e.amount)), new Map())].sort((a, b) => b[1] - a[1]),
-      annualInsight = L.annualReport(data, month.slice(0, 4)),
-      forecast = annualInsight.forecast?.month === month ? annualInsight.forecast : null;
-    const closeReview = currentMonthReview();
-    const closeReason = closeReview.closed ? "" : closeReview.blockers.join(" ");
+
+    renderMonthConclusions();
+  }
+
+  function renderMonthConclusions() {
     const reviewMonth = month;
     const conclusion = data.monthlyConclusions.find(row => row.month === reviewMonth);
-    review.innerHTML =
-      "<h2>Revisão de " +
-      esc(monthLabel(month)) +
-      "</h2><p>Um fecho útil: primeiro vê o que mudou, depois resolve pendências e só no fim fecha o mês.</p>" +
-      '<div class="review-month-kpis">' +
-      `<div><span>Receitas</span><strong>${eur(totals.income)}</strong><small>${monthlyComparisonLabel(month, totals.income, previousTotals.income, yearAgoTotals.income)}</small></div>` +
-      `<div><span>Despesas</span><strong>${eur(totals.expense)}</strong><small>${monthlyComparisonLabel(month, totals.expense, previousTotals.expense, yearAgoTotals.expense)}</small></div>` +
-      `<div><span>Balanço do mês</span><strong class="${totals.income - totals.expense >= 0 ? "positive" : "negative"}">${eur(totals.income - totals.expense)}</strong><small>${reviewSavingsLabel(totals.income, totals.expense)}</small></div>` +
-      (forecast ? `<div><span>Previsão de fecho</span><strong class="${forecast.balance >= 0 ? "positive" : "negative"}">${eur(forecast.balance)}</strong><small>${eur(forecast.expense)} de despesas projetadas</small></div>` : "") +
-      '</div>' +
-      panel(
-        "1. O que mais pesou",
-        (categoryTotals.length ? '<div class="review-category-top">' + categoryTotals.slice(0, 5).map(([name, value]) => `<div><span>${esc(name)}</span><b>${eur(value)}</b><small>${totals.expense ? Math.round((value / totals.expense) * 100) : 0}% das despesas</small></div>`).join("") + '</div>' : '<p>Ainda não existem despesas neste mês.</p>') +
-          b("Ver análises", "life-navigate", "reports"),
-      ) +
-      panel(
-        "2. Resolver pendências",
-        "<p>" + items.length + " pontos na caixa de entrada. Resolve importações, duplicados e registos incompletos antes do fecho.</p>" +
-          b("Abrir caixa de entrada", "life-navigate", "inboxHub"),
-      ) +
-      panel(
-        "3. Confirmar saldos e plano",
-        "<p>Compara as categorias com os limites definidos.</p>" +
-          b("Conferir contas e extratos", "life-navigate", "accounts") +
-          b("Comparar com o plano", "life-navigate", "decisionsHub") +
-          "",
-      ) +
-      panel(
-        "4. Conclusões e fecho do mês",
-        `<form class="monthly-note monthly-note-compact"><div class="monthly-note-fields"><label>Conclusões<textarea name="summary" required maxlength="2000" rows="2" placeholder="O que aprendeste este mês?">${esc(conclusion?.summary || "")}</textarea></label><label>Próximos passos<textarea name="next" maxlength="2000" rows="2" placeholder="O que vais mudar no próximo mês?">${esc(conclusion?.next || "")}</textarea></label></div><div class="review-finish-actions"><button type="submit" class="primary">Guardar conclusões</button>` +
-          '<button type="button" class="secondary" data-action="plan-close" aria-describedby="comparisonCloseReason"' + (closeReason ? ' disabled' : '') + '>' + (closeReview.closed ? 'Reabrir mês' : 'Fechar mês') + '</button>' +
-          '</div></form><p id="comparisonCloseReason" class="muted review-close-reason"' + (closeReason ? '' : ' hidden') + '>' + esc(closeReason) + '</p>',
-      );
-    review.querySelector(".monthly-note").onsubmit = event => {
+    const previousForm = review.querySelector(".monthly-note");
+    const annualForecast = L.annualReport(data, reviewMonth.slice(0, 4)).forecast;
+    const forecast = annualForecast?.month === reviewMonth ? annualForecast : null;
+    review.innerHTML = `
+      <section class="review-conclusions-card" aria-labelledby="reviewConclusionsTitle">
+        <header class="review-editor-head">
+          <h3 id="reviewConclusionsTitle">Conclusões do mês</h3>
+          <p>Os próximos passos aparecem na revisão do mês seguinte.</p>
+        </header>
+        <form class="monthly-note" data-review-month="${esc(reviewMonth)}" data-review-space="${esc(key)}">
+          <div class="monthly-note-fields">
+            <label>Conclusões<textarea name="summary" required maxlength="2000" rows="3" placeholder="O que aprendeste este mês?">${esc(conclusion?.summary || "")}</textarea></label>
+            <label>Próximos passos<textarea name="next" maxlength="2000" rows="3" placeholder="O que queres fazer no próximo mês?">${esc(conclusion?.next || "")}</textarea></label>
+          </div>
+          <div class="review-finish-actions"><button type="submit" class="primary">Guardar conclusões</button></div>
+        </form>
+      </section>
+      ${forecast ? `<section class="review-closing-forecast" aria-labelledby="reviewForecastTitle">
+        <div><h3 id="reviewForecastTitle">Previsão de fecho</h3><p>${eur(forecast.expense)} em despesas projetadas</p></div>
+        <strong class="${forecast.balance >= 0 ? "positive" : "negative"}">${eur(forecast.balance)}</strong>
+      </section>` : ""}
+      <div class="review-related-actions">
+        ${b("Comparar com o plano", "life-navigate", "decisionsHub")}
+        ${b("Ver relatórios", "life-navigate", "reports")}
+      </div>`;
+    const editor = review.querySelector(".monthly-note");
+    if (previousForm?.dataset.reviewMonth === reviewMonth && previousForm.dataset.reviewSpace === key &&
+        previousForm.elements.summary.defaultValue === editor.elements.summary.defaultValue &&
+        previousForm.elements.next.defaultValue === editor.elements.next.defaultValue) {
+      editor.replaceWith(previousForm);
+      return;
+    }
+    editor.onsubmit = event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const summary = fields.get("summary").trim(), next = fields.get("next").trim();
       if (!summary) return notice("Escreve uma conclusão antes de guardar.", true);
-      commit(() => {
+      const saved = commit(() => {
         const existing = data.monthlyConclusions.find(row => row.month === reviewMonth);
-        if (existing) Object.assign(existing, { summary, next });
+        if (existing) {
+          if (existing.next !== next) delete existing.nextReviewed;
+          Object.assign(existing, { summary, next });
+        }
         else data.monthlyConclusions.push({ id: F.id(), month: reviewMonth, summary, next });
       }, "Conclusões guardadas.");
+      if (saved) editor.reset();
     };
   }
   Object.assign(actions, {

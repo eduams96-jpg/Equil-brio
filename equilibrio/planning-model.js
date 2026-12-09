@@ -801,6 +801,7 @@
         months.has(r.month) ||
         typeof r.summary !== "string" ||
         typeof r.next !== "string" ||
+        (r.nextReviewed !== undefined && typeof r.nextReviewed !== "boolean") ||
         !r.summary.trim() ||
         r.summary.length > 2000 ||
         r.next.length > 2000
@@ -1095,16 +1096,38 @@
     });
     item.date = date;
   }
+  function accountDecisionForecast(d, account, projection, margin) {
+    const start=projection.rows[0].date, end=projection.rows.at(-1).date, daily=new Map();
+    const add=(entry,date)=>{
+      if(date<start||date>end)return;
+      const delta=F.transactionDeltaForAccount(entry,account.name);
+      if(delta)daily.set(date,(daily.get(date)||0)+F.cents(delta));
+    };
+    const effectiveDate=entry=>entry.type==='transfer'&&entry.targetAccount===account.name?entry.targetDate||entry.date:entry.date;
+    for(const entry of d.transactions){const date=effectiveDate(entry);if(date>start)add(entry,date);}
+    for(const entry of projection.events)add(entry, effectiveDate(entry)<start?start:effectiveDate(entry));
+    let balance=F.cents(F.balanceAt(d,account,start)), min=Infinity, first=null;
+    for(const row of projection.rows){
+      balance+=daily.get(row.date)||0;
+      min=Math.min(min,balance);
+      if(!first&&balance<F.cents(margin))first={date:row.date,balance:balance/100};
+    }
+    return {min:min/100,first};
+  }
   function decisionImpact(d, options={}, start=F.today()) {
     const oneOff=Number(options.oneOff||0),monthlyDelta=Number(options.monthlyDelta||0),date=options.date||start;
     if(![oneOff,monthlyDelta].every(Number.isFinite)||!F.validDate(start)||!F.validDate(date)||date<start||date>P.dayAdd(start,90))throw Error('Valores ou data de decisão inválidos.');
     const limit=options.monthlyCount??120;if(!Number.isInteger(limit)||limit<0||limit>480)throw Error('Número de prestações inválido.');
+    const account=options.accountId?d.accounts.find(row=>String(row.id)===String(options.accountId)&&!row.archived):null;
+    const accountMargin=options.accountMargin??d.safetyMargin??0;
+    if((options.accountId&&!account)||!Number.isFinite(accountMargin)||accountMargin<0)throw Error('Confirma a conta e a margem.');
     const draft=structuredClone(d),base=P.forecast(d,90,start),end=P.dayAdd(start,90);
-    const add=(amount,date)=>{if(amount)draft.pendingPayments.push({id:F.id(),description:'Simulação de decisão',date,type:amount>0?'income':'expense',amount:F.money(Math.abs(amount))});};
+    const add=(amount,date)=>{if(amount)draft.pendingPayments.push({id:F.id(),description:'Simulação de decisão',date,type:amount>0?'income':'expense',amount:F.money(Math.abs(amount)),...(account?{account:account.name}:{})});};
     add(oneOff,date);
     for(let i=0,m=date.slice(0,7);i<limit;i++,m=P.monthAdd(m,1)){const due=F.dateAt(m,Number(date.slice(8)));if(due>end)break;add(monthlyDelta,due);}
     const scenario=P.forecast(draft,90,start),reserve=P.reserves(d),margin=d.safetyMargin||0,protectedAmount=F.money(reserve.assigned+margin),before=F.money(Math.min(reserve.cash,base.min)-protectedAmount),after=F.money(Math.min(reserve.cash+(date===start?oneOff:0),scenario.min)-protectedAmount);
-    return {base,scenario,protectedAmount,reserved:reserve.assigned,margin,availableBefore:before,availableAfter:after,canSpend:after>=0,compromised:F.money(Math.max(0,-after)),firstCompromise:scenario.rows.find(r=>r.balance<protectedAmount)?.date||null};
+    const accountImpact=account&&{name:account.name,margin:accountMargin,before:accountDecisionForecast(d,account,base,accountMargin),after:accountDecisionForecast(d,account,scenario,accountMargin)};
+    return {base,scenario,protectedAmount,reserved:reserve.assigned,margin,availableBefore:before,availableAfter:after,canSpend:after>=0,compromised:F.money(Math.max(0,-after)),firstCompromise:scenario.rows.find(r=>r.balance<protectedAmount)?.date||null,...(accountImpact?{accountImpact}:{})};
   }
   root.PlanningFinance = {
     decisionImpact,

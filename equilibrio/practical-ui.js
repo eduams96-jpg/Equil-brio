@@ -18,15 +18,20 @@ function autonomyForm(){const saved=S().autonomy,entries=F.expenseEntries(data),
 let equipmentFilter='all',equipmentQuery='';
 const equipmentSelection=new Map();
 function renderEquipment(){
+ const I=name=>window.InterfaceUI?.icon(name)||'';
  const reserves=new Map(data.reserves.map(r=>[r.id,r])),pendingRows=new Map(data.pendingPayments.map(p=>[p.id,p])),payments=new Map(data.transactions.filter(t=>t.pendingId).map(t=>[t.pendingId,t])),history=new Map();
  for(const i of S().interventions){if(!history.has(i.equipmentId))history.set(i.equipmentId,[]);history.get(i.equipmentId).push(i);}
  const paymentDiagnostics=new Map(P.interventionPayments(data).map(row=>[row.id,row]));
  const list=S().equipment,warrantySoon=list.filter(e=>P.equipmentWarranty(e).status==='soon');
  const wLabel={unknown:'Sem garantia indicada',soon:'Garantia a terminar',expired:'Garantia terminada',active:'Em garantia'};
- const matches=e=>{const w=P.equipmentWarranty(e).status;if(equipmentFilter==='warranty'&&!['active','soon'].includes(w))return false;if(equipmentFilter==='expired'&&w!=='expired')return false;if(equipmentFilter==='plan'&&!(e.date&&e.planStatus!=='completed'))return false;const q=equipmentQuery.trim().toLocaleLowerCase('pt');return !q||[e.name,e.notes].some(x=>String(x||'').toLocaleLowerCase('pt').includes(q));};
- const counts={all:list.length,warranty:list.filter(e=>['active','soon'].includes(P.equipmentWarranty(e).status)).length,expired:list.filter(e=>P.equipmentWarranty(e).status==='expired').length,plan:list.filter(e=>e.date&&e.planStatus!=='completed').length};
+ const nextPlan=e=>pendingRows.get(e.pendingId)?.date||e.date;
+ const hasPlan=e=>nextPlan(e)&&e.planStatus!=='completed';
+ const matches=e=>{const w=P.equipmentWarranty(e).status;if(equipmentFilter==='soon'&&w!=='soon')return false;if(equipmentFilter==='warranty'&&!['active','soon'].includes(w))return false;if(equipmentFilter==='expired'&&w!=='expired')return false;if(equipmentFilter==='plan'&&!hasPlan(e))return false;const q=P.norm(equipmentQuery);return !q||P.norm([e.name,e.notes].join(' ')).includes(q);};
+ const counts={all:list.length,warranty:list.filter(e=>['active','soon'].includes(P.equipmentWarranty(e).status)).length,expired:list.filter(e=>P.equipmentWarranty(e).status==='expired').length,plan:list.filter(hasPlan).length};
  const toolbar='<div class="eq-toolbar"><div class="eq-chips" role="group" aria-label="Filtrar equipamentos">'+[['all','Equipamentos'],['plan','Manutenção'],['warranty','Em garantia'],['expired','Garantia terminada']].map(([id,label])=>'<button type="button" class="'+(equipmentFilter===id?'active':'')+'" data-eq-filter="'+id+'" aria-pressed="'+(equipmentFilter===id)+'">'+label+'<small>'+counts[id]+'</small></button>').join('')+'</div><div class="eq-toolbar-actions"><input type="search" id="equipmentSearch" placeholder="Procurar equipamento…" value="'+esc(equipmentQuery)+'" aria-label="Procurar equipamento">'+B('+ Equipamento','equipment-form')+'</div></div>';
- equipmentPage.innerHTML=head('Equipamentos e manutenção','Garantias, intervenções e preparação de despesas futuras.')+(warrantySoon.length?'<aside class="equipment-warranty-alert" role="status"><h3>Garantias a terminar nos próximos 30 dias</h3><ul>'+warrantySoon.map(e=>'<li><b>'+esc(e.name)+'</b> · '+dateLabel(e.warranty)+'</li>').join('')+'</ul></aside>':'')+'<div class="row-actions eq-legacy-actions" hidden>'+B('+ Equipamento','equipment-form')+'</div>'+(list.length?toolbar+'<div class="practical-equipment-grid eq-grid">'+list.map(e=>{
+ const planned=list.filter(hasPlan).sort((a,b)=>nextPlan(a).localeCompare(nextPlan(b)));
+ const overview=list.length?`<div class="equipment-overview"><button type="button" class="secondary" data-eq-filter="all">${I('box')}<span>Inventário</span><strong>${list.length}</strong></button><button type="button" class="secondary" data-eq-filter="plan">${I('calendar')}<span>Manutenções previstas</span><strong>${planned.length}</strong>${planned.length?`<small>Próxima: ${esc(planned[0].name)} · ${dateLabel(nextPlan(planned[0]))}</small>`:''}</button><button type="button" class="secondary" data-eq-filter="soon">${I('shield')}<span>Garantias nos próximos 30 dias</span><strong>${warrantySoon.length}</strong></button></div>`:'';
+ equipmentPage.innerHTML=head('Equipamentos e manutenção','')+overview+'<div class="row-actions eq-legacy-actions" hidden>'+B('+ Equipamento','equipment-form')+'</div>'+(list.length?toolbar+'<div class="practical-equipment-grid eq-grid">'+list.map(e=>{
   const r=reserves.get(e.reserveId),pending=pendingRows.get(e.pendingId),paid=payments.get(e.pendingId),date=pending?.date||e.date,cost=pending?.amount??e.cost,changed=pending&&(pending.date!==e.date||F.cents(pending.amount)!==F.cents(e.cost)),missing=e.pendingId&&!pending&&!paid,w=P.equipmentWarranty(e),hist=history.get(e.id)||[];
   let span='';if(e.purchaseDate&&e.warranty&&F.validDate(e.purchaseDate)&&e.warranty>e.purchaseDate){const total=Date.parse(e.warranty)-Date.parse(e.purchaseDate),done=Math.min(1,Math.max(0,(Date.parse(F.today())-Date.parse(e.purchaseDate))/total));span='<div class="eq-warranty-bar is-'+w.status+'" title="Garantia: '+Math.round(done*100)+'% decorrida"><i style="width:'+(done*100).toFixed(1)+'%"></i></div><div class="eq-warranty-dates"><span>'+dateLabel(e.purchaseDate)+'</span><span>'+(w.status==='expired'?'Terminou há '+(-w.days)+' dias':w.days!==null?'Faltam '+w.days+' dias':'')+'</span><span>'+dateLabel(e.warranty)+'</span></div>';}
   const fact=(k,v)=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>';
@@ -34,32 +39,32 @@ function renderEquipment(){
   const notes=(changed?'<p class="practical-diagnostic">A Agenda foi alterada; os valores acima são os atuais. Previsão inicial: '+dateLabel(e.date)+' · '+eur(e.cost)+'. Revê também a reserva.</p>':'')+(e.pendingId?'<p class="eq-note'+(missing||!r?' practical-diagnostic':'')+'">'+(pending?'Compromisso na Agenda':paid?'Pagamento registado: '+dateLabel(paid.date)+' · '+eur(paid.amount):'Compromisso removido; revê a ligação')+'. '+(r?'Reserva: '+eur(r.saved)+' de '+eur(r.target)+' · '+eur(Math.max(0,r.target-r.saved)/(r.months||1))+'/mês':'Reserva indisponível')+'.</p>':'');
   const planAction=e.planStatus==='completed'?B('Preparar próximo plano','equipment-next',e.id):!e.pendingId?B('Planear manutenção','equipment-plan',e.id):B('Ver Agenda','planner');
   const moreActions=(e.document?B('Abrir PDF','equipment-document',e.id):'')+(e.date&&e.planStatus!=='completed'?B('Concluir plano','equipment-complete',e.id):'')+((e.pendingId||e.reserveId)&&e.planStatus!=='completed'?B('Cancelar plano ligado','equipment-cancel',e.id):'')+(paid?button('Abrir pagamento','edit-tx',paid.id)+(paid.attachment?button('Comprovativo','receipt',paid.id):''):'')+B('Duplicar','equipment-duplicate',e.id)+B('Eliminar','equipment-remove',e.id);
-  return '<article class="panel eq-card is-'+w.status+'"'+(matches(e)?'':' hidden')+'><header class="eq-card-head"><span class="eq-avatar" aria-hidden="true">'+esc((e.name||'?').trim().charAt(0).toUpperCase())+'</span><div class="eq-title"><h3>'+esc(e.name)+'</h3>'+(e.notes?'<small>'+esc(e.notes)+'</small>':'<small>'+(e.document?'Fatura/manual em PDF':'Sem notas')+'</small>')+'</div><span class="eq-chip is-'+w.status+'">'+wLabel[w.status]+(w.status==='soon'?' · '+w.days+' d':'')+'</span></header>'+span+'<dl class="eq-facts">'+facts+'</dl>'+notes+(e.planStatus==='completed'?'<p class="eq-note positive">Plano concluído</p>':'')+
+  return '<article class="panel eq-card is-'+w.status+'"'+(matches(e)?'':' hidden')+'><header class="eq-card-head"><span class="eq-avatar" aria-hidden="true">'+I('gear')+'</span><div class="eq-title"><h3>'+esc(e.name)+'</h3>'+(e.notes?'<small>'+esc(e.notes)+'</small>':'<small>'+(e.document?'Fatura/manual em PDF':'Sem notas')+'</small>')+'</div><span class="eq-chip is-'+w.status+'">'+wLabel[w.status]+(w.status==='soon'?' · '+w.days+' d':'')+'</span></header>'+span+'<dl class="eq-facts">'+facts+'</dl>'+notes+(e.planStatus==='completed'?'<p class="eq-note positive">Plano concluído</p>':'')+
    '<div class="row-actions eq-actions">'+B('Registar intervenção','intervention',e.id)+B('Editar','equipment-form',e.id)+planAction+'<details class="eq-more"><summary aria-label="Mais ações">•••</summary><div>'+moreActions+'</div></details></div><details class="equipment-history"><summary>Histórico de intervenções <small>'+hist.length+'</small></summary>'+(hist.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(i=>{const diagnostic=paymentDiagnostics.get(i.id),issues=diagnostic.issues;return '<div class="equipment-history-row'+(issues.length?' practical-diagnostic':'')+'"><span>'+dateLabel(i.date)+'</span><b>'+esc(i.description)+'</b><strong class="amount">'+eur(i.cost)+'</strong>'+(diagnostic.linked?'<small>'+(issues.length?issues.map(x=>esc(x.message)).join(' '):'Pagamento associado')+'</small>':'')+'</div>';}).join('')||empty('Ainda sem intervenções. Registar uma intervenção não cria um pagamento.'))+'</details>'+((e.planHistory||[]).length?'<details class="equipment-history"><summary>Planos concluídos <small>'+e.planHistory.length+'</small></summary>'+e.planHistory.map(p=>'<div class="equipment-history-row"><span>'+dateLabel(p.completedOn)+'</span><b>Concluído · previsto para '+dateLabel(p.date)+'</b><strong class="amount">'+eur(p.cost)+'</strong></div>').join('')+'</details>':'')+'</article>';
  }).join('')+'</div>'+'<p class="eq-empty-filter"'+(list.some(matches)?' hidden':'')+'>Nenhum equipamento neste filtro.</p>':'<div class="eq-empty"><span class="eq-avatar">+</span><h3>Ainda não registaste equipamentos</h3><p>Guarda a fatura, a garantia e as manutenções de cada eletrodoméstico ou aparelho. Recebes um aviso antes de a garantia terminar.</p>'+B('+ Equipamento','equipment-form')+'</div>');
  const grid=equipmentPage.querySelector('.eq-grid');
  if(grid){
   const cards=[...grid.querySelectorAll(':scope>article')];
-  const listPanel=document.createElement('div');listPanel.className='panel u-table-scroll eq-equipment-list';
-  listPanel.innerHTML='<table class="u-table"><thead><tr><th>Equipamento</th><th>Próxima ação</th><th>Quando</th></tr></thead><tbody></tbody></table>';
-  const body=listPanel.querySelector('tbody'),none=equipmentPage.querySelector('.eq-empty-filter');
-  const workspace=document.createElement('div');workspace.className='eq-design-split';
+  const listPanel=document.createElement('div');listPanel.className='panel eq-equipment-list';
+  listPanel.innerHTML='<h3>Equipamentos</h3><div class="equipment-register"></div>';
+  const body=listPanel.querySelector('.equipment-register'),none=equipmentPage.querySelector('.eq-empty-filter');
+  const workspace=document.createElement('div');workspace.className='eq-design-split equipment-workspace';
   grid.before(workspace);workspace.append(listPanel,grid);
   const apply=()=>{
-   const visible=list.filter(matches),selection=visible.find(e=>e.id===equipmentSelection.get(key))||visible[0];
+   const visible=list.filter(matches).sort((a,b)=>equipmentFilter==='plan'?nextPlan(a).localeCompare(nextPlan(b)):equipmentFilter==='soon'?a.warranty.localeCompare(b.warranty):a.name.localeCompare(b.name,'pt-PT'));
+   const selection=visible.find(e=>e.id===equipmentSelection.get(key))||visible[0];
    if(selection)equipmentSelection.set(key,selection.id);
    body.replaceChildren();none.hidden=visible.length>0;workspace.hidden=!visible.length;
    cards.forEach((card,i)=>card.hidden=list[i]!==selection);
    for(const e of visible){
-    const tr=body.insertRow(),button=document.createElement('button'),planned=pendingRows.get(e.pendingId)?.date||e.date;
-    tr.classList.toggle('is-selected',e===selection);
-    button.type='button';button.className='u-record-button';button.textContent=e.name;
+    const button=document.createElement('button'),warranty=P.equipmentWarranty(e).status;
+    const date=hasPlan(e)?nextPlan(e):warranty==='soon'?e.warranty:'';
+    const context=hasPlan(e)?(e.kind==='replacement'?'Substituição':'Manutenção')+(date?' · '+dateLabel(date):''):wLabel[warranty];
+    button.type='button';button.className='u-record-button house-register-choice';
+    button.innerHTML=`<span class="house-register-icon">${I('gear')}</span><span><strong>${esc(e.name)}</strong><small>${esc(context)}</small></span>${I('forward')}`;
     button.setAttribute('aria-pressed',String(e===selection));
     button.onclick=()=>{equipmentSelection.set(key,e.id);apply();body.querySelector('[aria-pressed=true]')?.focus();};
-    tr.insertCell().append(button);
-    tr.insertCell().textContent=planned&&e.planStatus!=='completed'?(e.kind==='replacement'?'Substituição':'Manutenção'):P.equipmentWarranty(e).status==='soon'?'Fim da garantia':'—';
-    const date=planned&&e.planStatus!=='completed'?planned:P.equipmentWarranty(e).status==='soon'?e.warranty:'';
-    tr.insertCell().textContent=date?dateLabel(date):'—';
+    body.append(button);
    }
    for(const button of equipmentPage.querySelectorAll('[data-eq-filter]')){
     const active=button.dataset.eqFilter===equipmentFilter;
@@ -109,6 +114,13 @@ let dataMode='inbox';function renderData(force=false){
   if(id==='history')panels.history[0].open=true;
  };
  const suggested=panels.suggestions[0],cards=[...suggested.querySelectorAll('.rule-suggestion')];
+ const check=document.createElement('details');
+ check.className='rule-suggestion-check workflow-detail';
+ check.innerHTML='<summary>Porque falta uma sugestão?</summary><form><label>Beneficiário ou descrição exata<input type="search" required minlength="3" maxlength="160"></label><button type="submit" class="secondary">Verificar</button></form><p role="status"></p>';
+ check.querySelector('form').onsubmit=event=>{
+  event.preventDefault();
+  check.querySelector('[role="status"]').textContent=P.explainSuggestion(data,check.querySelector('input').value);
+ };
  let list, inspector;
  if(cards.length){
   const split=document.createElement('div');split.className='eq-design-split';
@@ -116,6 +128,7 @@ let dataMode='inbox';function renderData(force=false){
   list=split.querySelector('tbody');inspector=split.querySelector('aside');suggested.append(split);
   inspector.append(...cards);
  }
+ suggested.append(check);
  const filter=()=>{
   const q=P.norm(search.value);
   for(const row of rulesHost.querySelectorAll('.rules-history .rule-suggestion,[data-rule-select]'))row.hidden=!P.norm(row.textContent).includes(q);
@@ -174,7 +187,13 @@ const routes=new Set(['insights','reports','reviewMonthHub','planner']);document
  form('Aprovar sugestão',ruleRows(P.previewRule(data,rule)),()=>commit(()=>P.saveRule(data,rule)),
   'A regra passa a sugerir esta classificação em novas importações. Os movimentos guardados são preservados.','Aprovar regra');
 }break;}case'rule-reject':commit(()=>P.rejectSuggestion(data,id),'Sugestão rejeitada.');break;case'rule-remove':confirmAction('Eliminar regra','Eliminar esta regra? O histórico de aplicações fica disponível.',()=>{const s=P.writable(data);s.rules=s.rules.filter(r=>r.id!==id);});break;case'rule-preview':{const r=S().rules.find(r=>r.id===id),preview=P.previewRule(data,r);const eligible=preview.some(row=>!row.blocked),canApply=r.active&&eligible;form('Confirmar aplicação da regra',ruleRows(preview),canApply?()=>commit(()=>P.applyRule(data,id,preview),'Regra aplicada aos movimentos elegíveis.'):()=>true,canApply?'As alterações ficam registadas e podem ser desfeitas se os movimentos não forem alterados.':r.active?'Não existem movimentos elegíveis.':'Ativa a regra para poder aplicá-la.',canApply?'Aplicar':'Fechar');break;}case'rule-toggle':commit(()=>{const r=P.writable(data).rules.find(r=>r.id===id);r.active=!r.active;});break;case'rule-undo':commit(()=>P.undoRule(data,id));break;}}catch(e){notice(e.message,true);}});
-const casaGroups=[{label:'Compras e stock',pages:[['casaHome','Visão geral'],['casaShopping','Lista de compras'],['casaStock','Despensa'],['casaAnalytics','Análises'],['casaConsumos','Consumos']]},{label:'Gerir catálogo',pages:[['casaProducts','Produtos'],['casaStores','Lojas'],['casaPrices','Preços']]},{label:'Refeições',pages:[['casaMeals','Plano de refeições'],['casaRecipes','Receitas']]},{label:'Equipamentos',pages:[['casaEquipment','Equipamentos e manutenção'],['casaVehicles','Veículos'],['casaHousing','Habitação']]},{label:'Prendas',pages:[['casaGifts','Planear e histórico']]}];
+const casaGroups=[
+ {label:'Compras e stock',icon:'cart',pages:[['casaHome','Visão geral'],['casaShopping','Lista de compras'],['casaStock','Despensa'],['casaAnalytics','Análises'],['casaConsumos','Consumos']]},
+ {label:'Gerir catálogo',icon:'box',pages:[['casaProducts','Produtos'],['casaStores','Lojas'],['casaPrices','Preços']]},
+ {label:'Refeições',icon:'meal',pages:[['casaMeals','Plano de refeições'],['casaRecipes','Receitas']]},
+ {label:'Equipamentos',icon:'gear',pages:[['casaEquipment','Equipamentos e manutenção'],['casaVehicles','Veículos'],['casaHousing','Habitação']]},
+ {label:'Prendas',icon:'star',pages:[['casaGifts','Planear e histórico']]},
+];
 function tab(host,id,label,current){const b=document.createElement('button');b.type='button';b.textContent=label;b.classList.toggle('active',current);b.setAttribute('aria-current',current?'page':'false');b.onclick=()=>navigate(id);host.append(b);}
-const prior=PremiumUI.render;PremiumUI.render=()=>{prior?.();draw();};const nav=PremiumUI.navigation;PremiumUI.navigation=v=>{nav?.(v);const area=document.querySelector('.area-tabs'),sub=document.querySelector('.area-subtabs');if(v.startsWith('casa')){const group=casaGroups.find(g=>g.pages.some(([id])=>id===v))||casaGroups[0];area.hidden=false;area.replaceChildren();sub.replaceChildren();casaGroups.forEach(g=>tab(area,g.pages[0][0],g.label,g===group));group.pages.forEach(([id,label])=>tab(sub,id,label,id===v));sub.hidden=group.pages.length<2;}if(['dashboard','weeklyHub','reviewMonthHub','reports','insights'].includes(v)){area.hidden=false;area.replaceChildren();sub.hidden=true;tab(area,'dashboard','Resumo',v==='dashboard');tab(area,'weeklyHub','Revisão',['weeklyHub','reviewMonthHub','reports'].includes(v));tab(area,'insights','Análise',v==='insights');}if(v==='decisionsHub'){sub.hidden=false;sub.innerHTML=B('Simular decisão','decision-simulator')+B('Autonomia financeira','decision-autonomy');}if(v==='casaEquipment')document.querySelector('#addTransaction').hidden=true;if(v==='dataHub')DataHub.show(dataMode);if(!window.UILifecycle?.inRender?.())draw();};PremiumUI.addPage('Casa','casaEquipment','Equipamentos');window.PracticalUI=Object.freeze({render:draw,renderRules:()=>renderData(true),selectDecisionMode:mode=>{decisionMode=mode;updateDecisionMode();}});draw();
+const prior=PremiumUI.render;PremiumUI.render=()=>{prior?.();draw();};const nav=PremiumUI.navigation;PremiumUI.navigation=v=>{nav?.(v);const area=document.querySelector('.area-tabs'),sub=document.querySelector('.area-subtabs');if(v.startsWith('casa')){const group=casaGroups.find(g=>g.pages.some(([id])=>id===v))||casaGroups[0];area.hidden=false;area.replaceChildren();sub.replaceChildren();casaGroups.forEach(g=>tab(area,g.pages[0][0],g.label,g===group));group.pages.forEach(([id,label])=>tab(sub,id,label,id===v));sub.hidden=group.pages.length<2;}if(['dashboard','weeklyHub','reviewMonthHub','reports','insights'].includes(v)){area.hidden=false;area.replaceChildren();sub.hidden=true;tab(area,'dashboard','Resumo',v==='dashboard');tab(area,'weeklyHub','Revisão',['weeklyHub','reviewMonthHub','reports'].includes(v));tab(area,'insights','Análise',v==='insights');}if(v==='decisionsHub'){sub.hidden=false;sub.innerHTML=B('Simular decisão','decision-simulator')+B('Autonomia financeira','decision-autonomy');}if(v==='casaEquipment')document.querySelector('#addTransaction').hidden=true;if(v==='dataHub')DataHub.show(dataMode);if(!window.UILifecycle?.inRender?.())draw();};PremiumUI.addPage('Casa','casaEquipment','Equipamentos');window.PracticalUI=Object.freeze({casaGroups,render:draw,renderRules:()=>renderData(true),selectDecisionMode:mode=>{decisionMode=mode;updateDecisionMode();}});draw();
 })();

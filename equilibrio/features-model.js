@@ -448,6 +448,7 @@
           date: date < start ? start : date,
           overdue: date < start,
           description: debt.name,
+          ...(debt.account ? { account: debt.account } : {}),
           type: "expense",
           amount,
           source: "Prestação estimada",

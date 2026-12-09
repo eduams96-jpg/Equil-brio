@@ -9796,10 +9796,6 @@ body[data-current-view="transactions"] .movement-inline-actions :is(button,.link
 .movements-dashboard .movement-filter-section :is(h3,summary),
 .movements-dashboard .movement-filter-button,
 .movements-dashboard .movement-table-toolbar :is(input,select){color:var(--ink)!important;}
-/* @order 4261 */
-@media(max-width:700px){
-  .movement-mobile-actions-list :is(button,.link-button){min-height:32px;padding:5px 8px;border-radius:8px;white-space:nowrap;}
-}
 /* @order 4274 */
 .area-subtabs{
   display:flex;flex-wrap:wrap;align-items:center;gap:6px;

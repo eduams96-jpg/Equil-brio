@@ -7,7 +7,7 @@
   const F = () => root.Finance || (typeof require === "function" ? require("./finance.js") : null);
   const P = () => root.PracticalFinance || (typeof require === "function" ? require("./practical-model.js") : null);
   const C = () => root.CasaFinance || (typeof require === "function" ? require("./casa-model.js") : null);
-  const CL = () => root.CasaLife || (typeof require === "function" ? require("./casa-life-model.js") : null);
+  const FP = () => root.FinancePlus || (typeof require === "function" ? require("./features-model.js") : null);
 
   const clone = (x) => structuredClone(x);
   const text = (v, max = 200) => typeof v === "string" && v.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v);
@@ -412,10 +412,10 @@
     }
   }
 
-  const NOTICE_AREAS=['payments','warranties','food','routines','dossiers'];
-  function noticePreferences(d){return{enabled:{payments:true,warranties:true,food:true,routines:true,dossiers:true,...d.practical?.noticePreferences?.enabled},days:{payments:30,warranties:45,food:14,routines:30,dossiers:30,...d.practical?.noticePreferences?.days},urgentDays:d.practical?.noticePreferences?.urgentDays??3,dossierStages:d.practical?.noticePreferences?.dossierStages??[30,15,7,1]};}
+  const NOTICE_AREAS=['payments','warranties','routines','dossiers'];
+  function noticePreferences(d){return{enabled:{payments:true,warranties:true,routines:true,dossiers:true,budgets:true,...d.practical?.noticePreferences?.enabled},days:{payments:30,warranties:45,routines:30,dossiers:30,...d.practical?.noticePreferences?.days},urgentDays:d.practical?.noticePreferences?.urgentDays??3,dossierStages:d.practical?.noticePreferences?.dossierStages??[30,15,7,1]};}
   function validateNoticePreferences(d){const p=d.practical?.noticePreferences;if(p===undefined)return;if(!p||typeof p!=='object'||Array.isArray(p)||!p.enabled||!p.days||NOTICE_AREAS.some(k=>typeof p.enabled[k]!=='boolean'||!Number.isInteger(p.days[k])||p.days[k]<0||p.days[k]>365)||!Number.isInteger(p.urgentDays)||p.urgentDays<0||p.urgentDays>30)throw Error('Configuração de avisos inválida.');if(p.dossierStages!==undefined&&(!Array.isArray(p.dossierStages)||p.dossierStages.length>10||p.dossierStages.some(n=>!Number.isInteger(n)||n<0||n>365)))throw Error('Antecedências de avisos inválidas.');}
-  function saveNoticePreferences(d,input){const draft=clone(d);draft.practical=P().state(draft);draft.practical.noticePreferences=clone(input);validateNoticePreferences(draft);d.practical=draft.practical;}
+  function saveNoticePreferences(d,input){const draft=clone(d);draft.practical=P().state(draft);draft.practical.noticePreferences=clone(input);validateNoticePreferences(draft);if(input.enabled.budgets!==undefined&&typeof input.enabled.budgets!=='boolean')throw Error('Configuração de avisos de orçamento inválida.');d.practical=draft.practical;}
 
   function validateNoticeReviews(d) {
     const list = d.practical?.noticeReviews;
@@ -1591,7 +1591,7 @@
         ocrStatus: "text",
         hasBinaryPdf: false,
         attachment: null,
-        targetView: "casaPurchases",
+        targetView: "casaShopping",
       });
     }
     for (const e of d.practical?.equipment || []) {
@@ -1771,6 +1771,32 @@
       seenIds.add(item.id);
       raw.push(item);
     };
+
+    if (preferences.enabled.budgets && d.budgets?.length) {
+      const month = today.slice(0, 7);
+      const expenses = F().expenseEntries(d, month).filter(entry => entry.date <= today);
+      const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
+      for (const budget of d.budgets) {
+        const limit = F().cents(FP().budgetAt(d, budget, month).available);
+        if (limit <= 0) continue;
+        const spent = expenses.reduce((total, entry) =>
+          total + (F().categoryMatches(entry.category, budget.category) ? F().cents(entry.amount) : 0), 0);
+        if (spent < limit - Math.floor(limit / 5)) continue;
+        const reached = spent >= limit;
+        const balance = limit - spent;
+        const stage = reached ? 100 : 80;
+        const remaining = balance > 0 ? `Restam ${euro.format(balance / 100)}.` :
+          balance < 0 ? `Ultrapassaste o limite em ${euro.format(-balance / 100)}.` : "Atingiste o limite.";
+        pushNotice({
+          id: `budget:${budget.id}:${month}`, area: "budgets", areaLabel: "Orçamentos",
+          originKind: "budget", originId: String(budget.id), category: budget.category, month, stage,
+          title: `${budget.category} · ${reached ? "Limite atingido" : "Perto do limite"}`,
+          date: today, amount: spent / 100, priority: reached ? "high" : "medium", naturalState: "upcoming",
+          detail: `Gastaste ${euro.format(spent / 100)} de ${euro.format(limit / 100)}. ${remaining}`,
+          targetView: "transactions",
+        });
+      }
+    }
 
     const planning = root.PlanningFinance || (typeof require === "function" ? require("./planning-model.js") : null);
     for (const a of planning?.protection?.(d, today) || []) {
@@ -2084,38 +2110,6 @@
       }
     }
 
-    // 5. Validades alimentares (casa.stock)
-    if (d.casa?.stock?.length) {
-      const cState = C() ? C().state(d) : d.casa;
-      const byProd = new Map((cState.catalog || []).map((p) => [String(p.id), p]));
-      for (const lot of cState.stock || []) {
-        if (!F().validDate(lot.expiry)) continue;
-        const rem = CL() && typeof CL().remaining === "function" ? CL().remaining(cState, lot) : Number(lot.qty || 0);
-        if (!(rem > 0)) continue;
-        const days = dayDiff(today, lot.expiry);
-        if (days > horizonDays) continue;
-        const prod = byProd.get(String(lot.catalogId));
-        const name = prod?.name || lot.name || "Artigo em stock";
-        const isExpired = days < 0;
-        pushNotice({
-          id: `food-expiry:${lot.id}:${lot.expiry}`,
-          area: "food",
-          areaLabel: "Validades alimentares",
-          originKind: "stockLot",
-          originId: String(lot.id),
-          title: `Validade alimentar · ${name}`,
-          date: lot.expiry,
-          amount: null,
-          priority: isExpired || days <= 2 ? "high" : "medium",
-          naturalState: isExpired ? "overdue" : "upcoming",
-          detail:
-            (isExpired ? `Expirado há ${Math.abs(days)} dia(s)` : days === 0 ? "Expira hoje" : `Expira em ${days} dia(s)`) +
-            ` · ${rem} ${lot.unit || prod?.unit || "un"}${lot.location ? ` (${lot.location})` : ""}`,
-          targetView: "casaStock",
-        });
-      }
-    }
-
     // 6. Manutenção de equipamentos e Rotinas domésticas
     for (const e of d.practical?.equipment || []) {
       if (!F().validDate(e.date)) continue;
@@ -2328,7 +2322,7 @@
       } else if (review) {
         if (review.state === "paid" || review.state === "cancelled" || (review.state === "dismissed" && (review.stage===undefined || review.stage===item.stage))) {
           effectiveState = review.state;
-        } else if (review.state === "snoozed") {
+        } else if (review.state === "snoozed" && (review.stage === undefined || review.stage === item.stage)) {
           if (review.until && review.until > today) {
             effectiveState = "snoozed";
             snoozedUntil = review.until;
@@ -2397,7 +2391,8 @@
       throw Error("Ação de revisão de aviso inválida.");
     if (state === "snoozed" && (!F().validDate(until) || until <= F().today()))
       throw Error("Escolhe uma data futura para adiar o aviso.");
-    const stage = state==="dismissed" ? notices(d).all.find(n=>n.id===noticeId)?.stage : undefined;
+    const stage = state==="dismissed" || (state==="snoozed" && noticeId.startsWith("budget:"))
+      ? notices(d).all.find(n=>n.id===noticeId)?.stage : undefined;
     return transact(d, (draft) => {
       const list = ensurePractical(draft, "noticeReviews");
       const next = list.filter((r) => String(r.id) !== String(noticeId));

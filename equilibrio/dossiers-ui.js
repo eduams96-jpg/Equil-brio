@@ -20,6 +20,7 @@
         housingId: '',
         pdfQuery: '',
         pdfSource: 'all',
+        utilityView: 'water',
       });
     }
     return memory.get(key);
@@ -102,17 +103,17 @@
   };
   const noticeAreas = [
     ['all', 'Todas as origens'],
+    ['budgets', 'Orçamentos'],
     ['payments', 'Pagamentos e renovações'],
     ['warranties', 'Garantias'],
-    ['food', 'Validades alimentares'],
     ['routines', 'Equipamentos e rotinas'],
     ['dossiers', 'Veículo e habitação'],
   ];
 
   const areaIcons = {
+    budgets: '◔',
     payments: '📅',
     warranties: '🛡️',
-    food: '🥫',
     routines: '🔧',
     dossiers: '🏠',
   };
@@ -176,7 +177,7 @@
           `<h2>Centro de avisos</h2>` +
         `</div>` +
         `<div class="row-actions">` +
-          `<button type="button" class="secondary" data-goto-related="planner">Abrir Agenda</button><button type="button" class="secondary" data-goto-related="inboxHub">Ver pendências de dados</button><button type="button" class="secondary" data-notice-settings>${I('gear')}Configurar avisos</button>` +
+          `<button type="button" class="secondary" data-goto-related="planner">Abrir Agenda</button><button type="button" class="secondary" data-goto-related="inboxHub">Ver pendências de dados</button><button type="button" class="secondary" data-notice-settings>${I('gear')}Configurar avisos</button><button type="button" class="secondary" data-notice-calendar>Google Calendar</button>` +
         `</div>` +
       `</div>` +
       `<div id="noticesKpisWrap" class="u-metrics notices-kpis nt-kpis"></div>` +
@@ -192,9 +193,9 @@
       `<details class="panel notices-sources-explainer">` +
         `<summary><span><strong>Origens monitorizadas automaticamente</strong><small>Ver regras de deteção deste espaço</small></span></summary>` +
         `<div class="notices-sources-grid">` +
+          `<div class="notices-source-item"><strong>Orçamentos</strong><p>Avisa aos 80% do limite mensal por categoria e dá prioridade alta ao atingir o limite. Abre o aviso para veres os movimentos que contam.</p></div>` +
           `<div class="notices-source-item"><strong>📅 Pagamentos, Agenda e Recorrências</strong><p>Compromissos agendados, regras recorrentes ativas (ex.: água, eletricidade, gás, internet, renda), subscrições, prestações e créditos mensais dentro do prazo que escolheste ou em atraso.</p></div>` +
           `<div class="notices-source-item"><strong>🛡️ Garantias</strong><p>Garantias de equipamentos registados em <em>Casa → Equipamentos</em> e movimentos financeiros com data de garantia dentro do prazo configurado.</p></div>` +
-          `<div class="notices-source-item"><strong>🥫 Validades alimentares</strong><p>Lotes com quantidade disponível em <em>Casa → Stock / Despensa</em> cuja validade expira dentro do prazo configurado ou já expirou.</p></div>` +
           `<div class="notices-source-item"><strong>🔧 Equipamentos e rotinas</strong><p>Planos de manutenção/substituição de equipamentos domésticos e rotinas preventivas periódicas com data próxima ou em atraso.</p></div>` +
           `<div class="notices-source-item"><strong>🚗🏠 Veículos e Habitação</strong><p>Datas de Inspeção (IPO), Seguro, IUC e Revisão em <em>Casa → Veículos</em>, bem como Seguros, IMI, Condomínio e Contratos em <em>Casa → Habitação</em>.</p></div>` +
         `</div>` +
@@ -249,7 +250,7 @@
                       `</p>` +
                     `</div>` +
                     `<div class="row-actions notice-card-actions">` +
-                      btn('Abrir origem', 'notice-open', n.id, '', 'primary') +
+                      btn(n.originKind === 'budget' ? 'Ver movimentos' : 'Abrir origem', 'notice-open', n.id, '', 'primary') +
                       (n.isActive
                         ? btn('Adiar 7 dias', 'notice-snooze-7', n.id) +
                           btn('Adiar até…', 'notice-snooze-custom', n.id) +
@@ -260,7 +261,7 @@
                     `</div>` +
                   `</article>`
                 ).join('')}</div>`
-              : `<div class="notices-empty-state"><span aria-hidden="true">✨</span><h3>Sem avisos para o filtro selecionado</h3><p>Quando existirem pagamentos próximos na Agenda, garantias a expirar, validades na despensa ou rotinas pendentes, aparecerão aqui organizados por prioridade.</p></div>`) +
+                : `<div class="notices-empty-state"><span aria-hidden="true">✨</span><h3>Sem avisos para o filtro selecionado</h3><p>Pagamentos próximos, garantias a terminar e orçamentos perto do limite aparecem aqui por prioridade.</p></div>`) +
           `</div></div>`;
         const selectedButton = $('.nt-row.is-selected', listPanel);
         if (selectedButton) {
@@ -296,6 +297,10 @@
     const all = D.notices(data, { status: 'all' }).all;
     const item = all.find(n => n.id === noticeId);
     if (!item) return;
+    if (item.originKind === 'budget') {
+      window.ReportsUI.openBudgetMovements(item.category, item.month, item.date);
+      return;
+    }
     const s = uiState();
     if (item.targetView === 'casaVehicles' && item.originId) s.vehicleId = item.originId;
     if (item.targetView === 'casaHousing' && item.originId) s.housingId = item.originId;
@@ -319,20 +324,17 @@
       costPanel = document.createElement('section');
       costPanel.id = 'equipmentCostSummary';
       costPanel.className = 'panel equipment-cost-summary';
-      const headEl = $('.section-head', host);
-      if (headEl) headEl.after(costPanel);
-      else host.prepend(costPanel);
+      host.append(costPanel);
     }
     costPanel.innerHTML =
-      `<div class="u-head"><div><h3>Custo acumulado dos equipamentos</h3>` +
-      `<p>Soma aquisição, intervenções realizadas e despesas pagas associadas sem duplicar pagamentos já ligados. Previsões futuras e reservas aparecem separadas.</p></div>` +
+      `<div class="u-head"><div><h3>Custos dos equipamentos</h3></div>` +
       `<div class="u-actions">${btn('Pesquisar nos PDFs', 'open-pdf-search', 'equipment')}</div></div>` +
-      `<div class="u-metrics">` +
-        `<article class="panel u-metric"><div><span>Aquisição registada</span><strong class="amount" id="equipTotalPurchase">${eur(summary.purchaseTotal)}</strong></div></article>` +
-        `<article class="panel u-metric"><div><span>Manutenções e despesas efetivas</span><strong class="amount" id="equipTotalMaintenance">${eur(summary.maintenanceTotal)}</strong></div></article>` +
-        `<article class="panel u-metric"><div><span>Custo acumulado efetivo</span><strong class="amount" id="equipTotalAccumulated">${eur(summary.accumulatedTotal)}</strong></div></article>` +
-        `<article class="panel u-metric"><div><span>Previsão futura (fora do custo efetivo)</span><strong class="amount" id="equipTotalPlanned">${eur(summary.plannedFutureTotal)}</strong></div></article>` +
-      `</div>`;
+      `<dl class="equipment-cost-line">` +
+        `<div><dt>Aquisição</dt><dd class="amount" id="equipTotalPurchase">${eur(summary.purchaseTotal)}</dd></div>` +
+        `<div><dt>Intervenções e pagamentos</dt><dd class="amount" id="equipTotalMaintenance">${eur(summary.maintenanceTotal)}</dd></div>` +
+        `<div><dt>Total efetivo</dt><dd class="amount" id="equipTotalAccumulated">${eur(summary.accumulatedTotal)}</dd></div>` +
+        `<div><dt>Previsão futura</dt><dd class="amount" id="equipTotalPlanned">${eur(summary.plannedFutureTotal)}</dd></div>` +
+      `</dl>`;
 
     // Enrich each equipment card with its deduplicated cost breakdown & PDF text controls
     const cards = $$('.practical-equipment-grid > article.panel', host);
@@ -376,20 +378,29 @@
       host.append(routinesSec);
     }
     const today = F.today();
+    const state=uiState();
+    const I=name=>window.InterfaceUI?.icon(name)||'';
+    const equipmentHead=$('.section-head',host);
+    if(equipmentHead&&!$('[data-go-routines]',equipmentHead)){
+      equipmentHead.insertAdjacentHTML('beforeend',`<button type="button" class="secondary" data-go-routines>${I('recurring')}Rotinas domésticas</button>`);
+      $('[data-go-routines]',equipmentHead).onclick=()=>{
+        routinesSec.scrollIntoView({block:'start'});
+        $('h3',routinesSec)?.focus({preventScroll:true});
+      };
+    }
     const dueDays = r => Math.round((Date.parse(r.nextDate + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86400000);
     const routines = D.routines(data).slice().sort((x, y) => String(x.nextDate).localeCompare(String(y.nextDate)));
     const lateCount = routines.filter(r => dueDays(r) < 0).length, weekCount = routines.filter(r => dueDays(r) >= 0 && dueDays(r) <= 7).length;
     routinesSec.innerHTML =
       `<div class="u-head routines-head">` +
-        `<div><h3>Rotinas domésticas e manutenção preventiva</h3>` +
-        `<p>Tarefas periódicas com lista de verificação e histórico de conclusão.</p></div>` +
+        `<div><h3 tabindex="-1">Rotinas domésticas</h3></div>` +
         `<div class="u-actions">` +
-          (routines.length ? `<span class="routine-count${lateCount ? ' is-late' : ''}">${lateCount} em atraso</span><span class="routine-count">${weekCount} nos próximos 7 dias</span>` : '') +
           btn('+ Nova rotina', 'routine-form', '', '', 'primary') +
         `</div>` +
       `</div>` +
       (routines.length
-        ? `<div class="routines-grid">${routines.map(r => {
+        ? `<div class="routine-overview" role="group" aria-label="Filtrar rotinas">${[['all','Todas',routines.length,'list'],['late','Em atraso',lateCount,'alert'],['soon','Próximos 7 dias',weekCount,'calendar']].map(([id,label,n,icon])=>`<button type="button" class="secondary" data-routine-filter="${id}">${I(icon)}<span>${label}</span><b>${n}</b></button>`).join('')}</div>` +
+          `<div class="eq-design-split routine-workspace"><div class="panel routine-register"><label>Pesquisar rotinas <input type="search" data-routine-query placeholder="Nome, divisão ou equipamento"></label><div class="house-register" data-routine-register></div><p class="muted" data-routine-empty hidden>Nenhuma rotina corresponde aos filtros.</p></div><div class="routines-grid routine-details">${routines.map(r => {
             const equip = equipList.find(e => String(e.id) === String(r.equipmentId));
             const days = dueDays(r);
             const tone = days < 0 ? 'late' : days <= 7 ? 'soon' : 'ok';
@@ -408,7 +419,7 @@
               `<dl class="routine-dates"><div><dt>Próxima</dt><dd>${dateLabel(r.nextDate)}</dd></div><div><dt>Última</dt><dd>${lastExec ? dateLabel(lastExec.date) : '—'}</dd></div></dl>` +
               (r.notes ? `<p class="routine-notes">${esc(r.notes)}</p>` : '') +
               (totalItems
-                ? `<details class="routine-checklist-details"><summary><span>Lista de verificação</span><b>${doneItems}/${totalItems}</b><i class="routine-progress"><em style="width:${Math.round(doneItems / totalItems * 100)}%"></em></i></summary><div class="routine-checklist" aria-label="Lista de verificação">` +
+                ? `<details class="routine-checklist-details" ${state.routineChecklist===r.id?'open':''}><summary><span>Lista de verificação</span><b>${doneItems}/${totalItems}</b><i class="routine-progress"><em style="width:${Math.round(doneItems / totalItems * 100)}%"></em></i></summary><div class="routine-checklist" aria-label="Lista de verificação">` +
                     r.checklist.map(c =>
                       `<label class="checkbox"><input type="checkbox" data-routine-check="${esc(r.id)}" data-check-id="${esc(c.id)}" ${c.done ? 'checked' : ''}> ${esc(c.label)}</label>`
                     ).join('') +
@@ -428,12 +439,41 @@
                   : `<p class="practical-empty">Ainda sem execuções registadas.</p>`) +
               `</details>` +
             `</article>`;
-          }).join('')}</div>`
+          }).join('')}</div></div>`
         : `<p class="practical-empty">Cria uma rotina doméstica (ex.: limpeza de filtros do ar condicionado, verificação da caldeira, revisão de caleiras) para acompanhar prazos e listas de verificação.</p>`);
 
+    const register=$('[data-routine-register]',routinesSec),search=$('[data-routine-query]',routinesSec);
+    if(!register)return;
+    const equipmentById=new Map(equipList.map(entry=>[String(entry.id),entry.name]));
+    const filters=$$('[data-routine-filter]',routinesSec),routineCards=$$('[data-routine-id]',routinesSec);
+    const draw=()=>{
+      const filter=state.routineFilter||'all',query=P.norm(search.value);
+      const matches=routines.filter(r=>{
+        const days=dueDays(r);
+        return (filter==='all'||(filter==='late'?days<0:days>=0&&days<=7))&&P.norm([r.title,r.area,equipmentById.get(String(r.equipmentId))].join(' ')).includes(query);
+      });
+      const selected=matches.find(r=>r.id===state.routineId)||matches[0];
+      if(selected)state.routineId=selected.id;
+      register.innerHTML=matches.map(r=>`<button type="button" class="u-record-button house-register-choice" data-routine-select="${esc(r.id)}" aria-pressed="${r===selected}"><span class="house-register-icon">${I('recurring')}</span><span><strong>${esc(r.title)}</strong><small>${dateLabel(r.nextDate)}${r.area?' · '+esc(r.area):''}</small></span>${I('forward')}</button>`).join('');
+      for(const card of routineCards)card.hidden=card.dataset.routineId!==String(selected?.id);
+      for(const button of filters)button.setAttribute('aria-pressed',String(button.dataset.routineFilter===filter));
+      $('[data-routine-empty]',routinesSec).hidden=matches.length>0;
+    };
+    register.onclick=event=>{
+      const button=event.target.closest('[data-routine-select]');if(!button)return;
+      state.routineId=routines.find(r=>String(r.id)===button.dataset.routineSelect)?.id;
+      draw();$('[aria-pressed=true]',register)?.focus({preventScroll:true});
+    };
+    search.value=state.routineQuery||'';
+    search.oninput=()=>{state.routineQuery=search.value;draw();};
+    for(const button of filters)button.onclick=()=>{state.routineFilter=button.dataset.routineFilter;draw();};
     for (const chk of $$('[data-routine-check]', routinesSec)) {
-      chk.onchange = () => commit(() => D.toggleRoutineCheck(data, chk.dataset.routineCheck, chk.dataset.checkId), 'Lista de verificação atualizada.');
+      chk.onchange = () => {
+        state.routineChecklist=routines.find(r=>String(r.id)===chk.dataset.routineCheck)?.id;
+        commit(() => D.toggleRoutineCheck(data, chk.dataset.routineCheck, chk.dataset.checkId), 'Lista de verificação atualizada.');
+      };
     }
+    draw();
   }
 
   function routineForm(id) {
@@ -498,7 +538,7 @@
   // 3. CASA -> CONSUMOS
   // ============================================================================
   const utilityLabels = { water: 'Água e saneamento', sanitation: 'Saneamento (histórico)', electricity: 'Eletricidade', gas: 'Gás' };
-  const utilityIcons = { water: '💧', sanitation: '💧', electricity: '⚡', gas: '🔥' };
+  const utilityIcons = { water: 'drop', sanitation: 'drop', electricity: 'bolt', gas: 'flame' };
   const utilityUnitsDefault = { water: 'm³', sanitation: 'm³', electricity: 'kWh', gas: 'm³' };
   const utilityList = () => ['water', 'electricity', ...(D.monthlyUtility(data,'gas').rows.length ? ['gas'] : [])];
   const utilityUnit = u => u === 'electricity' ? 'kWh' : 'm3';
@@ -546,10 +586,22 @@
   function renderConsumos() {
     if (view !== 'casaConsumos') return;
     const I = n => window.InterfaceUI?.icon ? InterfaceUI.icon(n) : '';
-    const cards = utilityList().map(utility => {
-      const { rows, average } = D.monthlyUtility(data, utility);
+    const state=uiState(),services=utilityList();
+    if(state.utilityView!=='history'&&!services.includes(state.utilityView))state.utilityView='water';
+    const historyView=state.utilityView==='history';
+    const tabs=[...services.map(utility=>[utility,utility==='water'?'Água':utilityLabels[utility],utilityIcons[utility]]),['history','Histórico','history']];
+    const historyYears=new Set();
+    const cards = (historyView?services:[state.utilityView]).map(utility => {
+      const { rows: allRows, average } = D.monthlyUtility(data, utility);
       const unit = utilityUnitsDefault[utility], electricity = utility === 'electricity';
-      const legacyIntervals = D.utilityComparison(data, { utility }).intervals.concat(utility === 'water' ? D.utilityComparison(data, { utility: 'sanitation' }).intervals : []).filter(r => r.kind !== 'monthly');
+      const allLegacy = D.utilityComparison(data, { utility }).intervals.concat(utility === 'water' ? D.utilityComparison(data, { utility: 'sanitation' }).intervals : []).filter(r => r.kind !== 'monthly');
+      const year = historyView ? state.utilityYear : '';
+      if (historyView) {
+        allRows.forEach(r => historyYears.add(r.period.end.slice(0,4)));
+        allLegacy.forEach(r => historyYears.add(r.date.slice(0,4)));
+      }
+      const rows = year ? allRows.filter(r => r.period.end.startsWith(year+'-')) : allRows;
+      const legacyIntervals = year ? allLegacy.filter(r => r.date.startsWith(year+'-')) : allLegacy;
       const months = D.utilityTotals(rows, false), years = D.utilityTotals(rows, true);
       const pastRows = rows.filter(r => !r.future);
       const pastAverage = pastRows.length ? Math.round((pastRows.reduce((s, r) => s + r.reading, 0) / pastRows.length) * 1000) / 1000 : average;
@@ -590,32 +642,49 @@
         </tr>`;
       }).join('');
       const oldReadingsHtml = legacyIntervals.length ? `<details class="ut-legacy-readings"><summary>Leituras acumuladas antigas (${legacyIntervals.length})</summary><div class="u-table-scroll"><table class="u-table"><thead><tr><th>Data</th><th>Leitura</th><th>Consumo</th><th>Nota</th><th>Ações</th></tr></thead><tbody>${legacyIntervals.slice().reverse().map(r => `<tr><td>${dateLabel(r.date)}</td><td>${r.reading} ${unit}</td><td>${r.consumption !== null ? r.consumption + ' ' + unit : esc(r.intervalLabel)}</td><td>${esc(r.note || '—')}</td><td><div class="ut-row-actions">${btn('Editar', 'utility-form', r.id)}${btn('Eliminar', 'utility-remove', r.id)}</div></td></tr>`).join('')}</tbody></table></div></details>` : '';
-      return `<article class="panel utility-period-card">
-        <div class="ut-card-head"><h3><span aria-hidden="true">${utilityIcons[utility]}</span> ${utilityLabels[utility]}</h3><span class="ut-unit-chip">${bills.size} ${bills.size === 1 ? 'período' : 'períodos'} · ${unit}</span></div>
-        ${rows.length ? `${kpis}
-        <details open class="utility-comparison"><summary><span>Comparar meses e anos</span><small><i class="ut-legend-qty"></i> Consumo (${unit}) · <i class="ut-legend-cost"></i> Valor (€)</small></summary>
+      return `<article class="panel utility-period-card" data-utility-service="${utility}">
+        <div class="ut-card-head"><h3><span class="casa-page-icon">${I(utilityIcons[utility])}</span>${utilityLabels[utility]}</h3><span class="ut-unit-chip">${bills.size} ${bills.size === 1 ? 'período' : 'períodos'} · ${unit}</span></div>
+        ${rows.length ? `${historyView?'':kpis}
+        ${historyView?'':`<details ${years.length>1?'open':''} class="utility-comparison"><summary><span>Comparar meses e anos</span><small><i class="ut-legend-qty"></i> Consumo (${unit}) · <i class="ut-legend-cost"></i> Valor (€)</small></summary>
         <div class="ut-compare-grid">
           <section class="ut-compare-box"><h4>Por mês</h4>${utilityTotalsBlock(months, unit, false)}</section>
           <section class="ut-compare-box"><h4>Por ano</h4>${utilityTotalsBlock(years, unit, true)}</section>
-        </div></details>
-        <details class="ut-invoices-history" ${rows.length <= 6 ? 'open' : ''}><summary>Histórico de faturas (${rows.length})</summary>
+        </div></details>`}
+        <details class="ut-invoices-history" ${historyView||years.length<=1||rows.length<=6?'open':''}><summary>Histórico de faturas (${rows.length})</summary>
         <div class="u-table-scroll"><table class="u-table"><thead><tr><th>Período</th>
         ${electricity ? '<th>Comercializadora</th>' : ''}
         <th>Consumo</th><th>Variação</th><th>${electricity ? 'Custo variável' : 'Valor da fatura'}</th><th>Ações</th>
         </tr></thead><tbody>${history}</tbody></table></div></details>${oldReadingsHtml}` : `<p class="muted">Sem consumos registados.</p>${oldReadingsHtml}`}
       </article>`;
     }).join('');
-    consumosHost.innerHTML = `<div class="section-head consumos-hero-head">
-      <div><h2>Consumos</h2><p>Regista água e saneamento (na mesma fatura) e eletricidade pelo período da fatura e compara meses e anos.</p></div>
+    consumosHost.innerHTML = `<div class="section-head consumos-hero-head casa-pane-head">
+      <div class="casa-pane-title"><span class="casa-page-icon">${I('drop')}</span><h2>Consumos</h2></div>
       <button type="button" class="primary" id="addUtilityMonthly">${I('plus')}Registar consumo</button>
-    </div><div class="utility-period-grid">${cards}</div>`;
+    </div><div class="utility-controls"><div class="utility-view-tabs cat-seg" role="group" aria-label="Vista de consumos">${tabs.map(([id,text,icon])=>`<button type="button" class="${state.utilityView===id?'active':''}" data-utility-view="${id}" aria-pressed="${state.utilityView===id}">${I(icon)}${text}</button>`).join('')}</div>
+    ${historyView && (historyYears.size>1 || state.utilityYear) ? `<label class="utility-year">Ano de fim do período<select id="utilityHistoryYear"><option value="">Todos os anos</option>${[...historyYears].sort().reverse().map(year=>`<option value="${esc(year)}">${esc(year)}</option>`).join('')}</select></label>` : ''}</div>
+    <div class="utility-period-grid" data-utility-scope="${historyView?'history':'service'}">${cards}</div>`;
+    for(const control of $$('[data-utility-view]',consumosHost))control.onclick=()=>{
+      state.utilityView=control.dataset.utilityView;
+      renderConsumos();
+      $(`[data-utility-view=${state.utilityView}]`,consumosHost)?.focus({preventScroll:true});
+    };
+    const yearControl=$('#utilityHistoryYear',consumosHost);
+    if(yearControl){
+      yearControl.value=state.utilityYear||'';
+      yearControl.onchange=()=>{
+        state.utilityYear=yearControl.value;
+        renderConsumos();
+        $('#utilityHistoryYear',consumosHost)?.focus({preventScroll:true});
+      };
+    }
     $('#addUtilityMonthly', consumosHost).onclick = () => monthlyUtilityForm();
     $('#addTransaction').hidden = true;
   }
 
   function monthlyUtilityForm(r) {
     const period = r ? D.utilityPeriod(r) : { start: '', end: '' };
-    const effectiveUtility = r?.utility || 'water';
+    const selectedService=uiState().utilityView;
+    const effectiveUtility = r?.utility || (utilityList().includes(selectedService) ? selectedService : 'water');
     const services = ['water', ...(effectiveUtility === 'sanitation' ? ['sanitation'] : []), 'electricity', ...(r?.utility === 'gas' || D.monthlyUtility(data, 'gas').rows.length ? ['gas'] : [])];
     const oldRateNote = r && r.utility !== 'electricity' && r.billAmount == null && r.unitPrice != null
       ? `<p class="muted">Este registo antigo calcula estimativa pela tarifa (${eur(r.reading * r.unitPrice)}). Indica o valor da fatura para o substituir.</p>`
@@ -630,12 +699,21 @@
       field('Valor da fatura (€)', 'monthlyBill', r?.billAmount ?? '', 'number', 'min="0" step="0.01"') +
       oldRateNote +
       field('Nota (opcional)', 'monthlyNote', r?.note || '', 'text', 'maxlength="500"'),
-      f => commit(() => D.saveUtilityReading(data, {
-        id: r?.id, kind: 'monthly', utility: f.get('monthlyUtility'),
-        unit: utilityUnit(f.get('monthlyUtility')), periodStart: f.get('periodStart'), periodEnd: f.get('periodEnd'),
-        supplier: f.get('utilitySupplier'), reading: f.get('monthlyConsumption'),
-        unitPrice: f.get('monthlyUtility') === 'electricity' && f.has('monthlyRate') ? f.get('monthlyRate') : null, billAmount: f.get('monthlyBill'), note: f.get('monthlyNote'), meter: 'Consumo por período',
-      }), 'Consumo guardado.'),
+      f => {
+        const utility = f.get('monthlyUtility');
+        const saved = commit(() => D.saveUtilityReading(data, {
+          id: r?.id, kind: 'monthly', utility,
+          unit: utilityUnit(utility), periodStart: f.get('periodStart'), periodEnd: f.get('periodEnd'),
+          supplier: f.get('utilitySupplier'), reading: f.get('monthlyConsumption'),
+          unitPrice: utility === 'electricity' && f.has('monthlyRate') ? f.get('monthlyRate') : null, billAmount: f.get('monthlyBill'), note: f.get('monthlyNote'), meter: 'Consumo por período',
+        }), 'Consumo guardado.');
+        const serviceView = utility === 'sanitation' ? 'water' : utility;
+        if (saved && uiState().utilityView !== 'history' && uiState().utilityView !== serviceView) {
+          uiState().utilityView = serviceView;
+          renderConsumos();
+        }
+        return saved;
+      },
       'Usa as datas indicadas na fatura (máximo 1 ano; o início não pode ser futuro). Para água e saneamento regista o valor total da fatura; na eletricidade podes indicar a comercializadora e a tarifa.');
     const service = $('[name=monthlyUtility]'), supplier = $('[name=utilitySupplier]');
     const rate = $('[name=monthlyRate]'), bill = $('[name=monthlyBill]');
@@ -698,20 +776,19 @@
         `</div>`).join('') + `</div>`
     : '';
 
-  const dossierTable = (kind, list, selected, columns, cells) => {
+  const dossierRegister = (kind, list, selected, cells) => {
     if (!list.length) return '';
-    const labels = columns.map(label => `<th>${esc(label)}</th>`).join('');
-    const rows = list.map(item => {
-      const active = item.id === selected?.id;
-      const values = cells(item).map(value => `<td>${esc(value)}</td>`).join('');
-      return `<tr class="${active ? 'is-selected' : ''}"><td><button type="button" class="u-record-button" data-${kind}-select="${esc(item.id)}" aria-pressed="${active}">${esc(item.name)}</button></td>${values}</tr>`;
+    const icon = window.InterfaceUI?.icon(kind==='vehicle'?'car':'home')||'';
+    const choices = list.map(item => {
+      const active = String(item.id) === String(selected?.id), details=cells(item).filter(value=>value&&value!=='—');
+      return `<button type="button" class="u-record-button house-register-choice" data-${kind}-select="${esc(item.id)}" aria-pressed="${active}"><span class="house-register-icon">${icon}</span><span><strong>${esc(item.name)}</strong>${details.length?`<small>${details.map(esc).join(' · ')}</small>`:''}</span>${window.InterfaceUI?.icon('forward')||''}</button>`;
     }).join('');
-    return `<section class="panel dossier-register"><label>Pesquisar <input type="search" data-dossier-query placeholder="Nome ou registo"></label><div class="u-table-scroll"><table class="u-table"><thead><tr>${labels}</tr></thead><tbody>${rows}</tbody></table></div><p class="empty-state" data-dossier-empty hidden>Nenhum registo encontrado.</p></section>`;
+    return `<section class="panel dossier-register"><h3>${kind==='vehicle'?'Os teus veículos':'Dossiers de habitação'}</h3><label>Pesquisar <input type="search" data-dossier-query placeholder="Nome ou prazo"></label><div class="house-register">${choices}</div><p class="empty-state" data-dossier-empty hidden>Nenhum registo encontrado.</p></section>`;
   };
   function bindDossierFilter(host, kind) {
     const query = $('[data-dossier-query]', host);
     if (!query) return;
-    const rows = $$('.dossier-register tbody tr', host), empty = $('[data-dossier-empty]', host);
+    const rows = $$('.house-register-choice', host), empty = $('[data-dossier-empty]', host);
     const state = uiState(), key = kind+'Query';
     query.value = state[key] || '';
     query.oninput = () => {
@@ -729,7 +806,7 @@
     nav.className = 'eq-design-tabs';
     nav.setAttribute('aria-label', 'Secções da ficha');
     nav.innerHTML = tabs.map(([id,label]) => `<button type="button" class="secondary" data-dossier-tab="${id}">${label}</button>`).join('');
-    $('.dossier2-hero', detail).before(nav);
+    $('.dossier2-title', detail).after(nav);
     const dates = $('.dossier2-facts.is-dates', detail);
     const stats = $('.dossier2-facts:not(.is-dates)', detail);
     const cards = $('.dossier2-grid', detail);
@@ -750,7 +827,7 @@
       }
     };
     for (const button of nav.querySelectorAll('button')) button.onclick = () => apply(button);
-    apply(nav.querySelector('[data-dossier-tab="'+(active||'overview')+'"]'));
+    apply(nav.querySelector('[data-dossier-tab="'+(active||'overview')+'"]')||nav.querySelector('button'));
   }
   function dossierNext(entries) {
     return entries.filter(([,date])=>date).sort((a,b)=>a[1].localeCompare(b[1]))[0] || ['—',''];
@@ -767,15 +844,15 @@
     const table = (head, rows) => `<div class="u-table-scroll"><table class="u-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
     vehiclesHost.innerHTML =
       `<div class="section-head dossier2-head">` +
-        `<div><h2>Veículos</h2><p>Quilometragem, manutenções, prazos e documentos de cada veículo.</p></div>` +
+        `<div class="casa-pane-title"><span class="casa-page-icon">${window.InterfaceUI?.icon('car')||''}</span><h2>Veículos</h2></div>` +
         `<div class="row-actions">${btn('Pesquisar nos PDFs', 'open-pdf-search', 'vehicle')}${btn('+ Novo veículo', 'vehicle-form', '', '', 'primary')}</div>` +
       `</div>` +
       '<div class="eq-design-split dossier-register-workspace">' +
-      dossierTable('vehicle', list, selected, ['Veículo','Próximo prazo','Data'], v => { const [label,date]=dossierNext([['Inspeção',v.nextInspectionDate],['Seguro',v.insuranceDate],['IUC',v.iucDate],['Revisão',v.nextMaintenanceDate]]); return [label,date?dateLabel(date):'—']; }) +
+      dossierRegister('vehicle', list, selected, v => { const [label,date]=dossierNext([['Inspeção',v.nextInspectionDate],['Seguro',v.insuranceDate],['IUC',v.iucDate],['Revisão',v.nextMaintenanceDate]]); return [v.plate,label,date?dateLabel(date):'']; }) +
       (summary
         ? `<div class="dossier2" id="vehicleDossierView">` +
             `<section class="panel dossier2-hero">` +
-              `<div class="dossier2-title"><span class="dossier2-avatar" aria-hidden="true">🚗</span>` +
+              `<div class="dossier2-title"><span class="dossier2-avatar" aria-hidden="true">${window.InterfaceUI?.icon('car')||''}</span>` +
                 `<div><h3>${esc(selected.name)}${selected.plate ? ` <span class="dossier2-plate">${esc(selected.plate)}</span>` : ''}</h3>` +
                 `<p>${esc([selected.makeModel || 'Marca/modelo por indicar', fuelLabels[selected.fuelType] || selected.fuelType, summary.assetName ? `Património: ${summary.assetName}` : ''].filter(Boolean).join(' · '))}</p></div>` +
                 `<div class="dossier2-actions">${btn('Editar', 'vehicle-form', selected.id)}${btn('+ Quilometragem', 'vehicle-mileage-form', selected.id)}${btn('+ Manutenção', 'vehicle-maintenance-form', selected.id, '', 'primary')}</div>` +
@@ -787,7 +864,7 @@
                 ((selected.fuelings || []).length ? dossierFact('Abastecimentos', eur(summary.fuelCost), summary.averageConsumptionPer100Km !== null ? `${summary.averageConsumptionPer100Km} ${summary.consumptionUnit}` : '', 'class="amount" id="vehicleFuelCost"') : '') +
                 (summary.assetName ? dossierFact('Valor patrimonial', eur(summary.assetValue), '', 'class="amount"') : '') +
               `</div>` +
-              `<div class="dossier2-facts is-dates">` +
+              `<div class="dossier2-facts is-dates"><h4>${window.InterfaceUI?.icon('calendar')||''}Prazos do veículo</h4>` +
                 dossierDue('Inspeção (IPO)', selected.nextInspectionDate) +
                 dossierDue('Seguro', selected.insuranceDate) +
                 dossierDue('IUC', selected.iucDate) +
@@ -819,7 +896,7 @@
           `</div>`
         : `<p class="empty-state">Adiciona um veículo para acompanhar quilometragem, revisões, inspeção, seguro e documentos PDF.</p>`) + '</div>';
     bindDossierFilter(vehiclesHost,'vehicle');
-    dossierTabs(vehiclesHost,'vehicle',[['overview','Ficha'],['dates','Próximas datas'],['costs','Custos']],s.vehicleTab);
+    dossierTabs(vehiclesHost,'vehicle',[['overview','Visão geral'],['dates','Prazos'],['costs','Oficina e custos'],['documents','Documentos']],s.vehicleTab);
 
     for (const b of $$('[data-vehicle-select]', vehiclesHost)) {
       b.onclick = () => { s.vehicleId = b.dataset.vehicleSelect; renderVehicles(); $('[data-vehicle-select][aria-pressed=true]', vehiclesHost)?.focus({preventScroll:true}); };
@@ -1024,15 +1101,15 @@
     const docs = (selected?.documents || []).map(doc => ({ ...doc, ownerId: selected.id, removeId: `${selected.id}:${doc.id}` }));
     housingHost.innerHTML =
       `<div class="section-head dossier2-head">` +
-        `<div><h2>Habitação</h2><p>Prazos, documentos e tudo o que está ligado à casa.</p></div>` +
+        `<div class="casa-pane-title"><span class="casa-page-icon">${window.InterfaceUI?.icon('home')||''}</span><h2>Habitação</h2></div>` +
         `<div class="row-actions">${btn('Pesquisar nos PDFs', 'open-pdf-search', 'housing')}${btn('+ Nova habitação', 'housing-form', '', '', 'primary')}</div>` +
       `</div>` +
       '<div class="eq-design-split dossier-register-workspace">' +
-      dossierTable('housing', list, selected, ['Habitação','Próximo prazo','Data'], h => { const [label,date]=dossierNext([['Seguro',h.insuranceDate],['Condomínio',h.condominiumDate],['IMI',h.imiDate],...(h.imiDates||[]).filter(d=>d!==h.imiDate).map(d=>['IMI',d])]); return [label,date?dateLabel(date):'—']; }) +
+      dossierRegister('housing', list, selected, h => { const [label,date]=dossierNext([['Seguro',h.insuranceDate],['Condomínio',h.condominiumDate],['IMI',h.imiDate],...(h.imiDates||[]).filter(d=>d!==h.imiDate).map(d=>['IMI',d])]); return [h.typology,label,date?dateLabel(date):'']; }) +
       (summary
         ? `<div class="dossier2" id="housingDossierView">` +
             `<section class="panel dossier2-hero">` +
-              `<div class="dossier2-title"><span class="dossier2-avatar" aria-hidden="true">🏠</span>` +
+              `<div class="dossier2-title"><span class="dossier2-avatar" aria-hidden="true">${window.InterfaceUI?.icon('home')||''}</span>` +
                 `<div><h3>${esc(selected.name)}</h3><p>${esc([summary.kindLabel, selected.typology, selected.addressNote, selected.taxId].filter(Boolean).join(' · '))}</p></div>` +
                 `<div class="dossier2-actions">${btn('Editar', 'housing-form', selected.id)}${btn('+ Anexar PDF', 'housing-document-form', selected.id, '', 'primary')}</div>` +
               `</div>` +
@@ -1042,7 +1119,7 @@
                 dossierFact('Documentos', String(docs.length)) +
                 dossierFact('Equipamentos', String(summary.equipmentSummaries.length)) +
               `</div>` +
-              `<div class="dossier2-facts is-dates">` +
+              `<div class="dossier2-facts is-dates"><h4>${window.InterfaceUI?.icon('calendar')||''}Prazos da habitação</h4>` +
                 dossierDue('Seguro da habitação', selected.insuranceDate) +
                 dossierDue('Condomínio / assembleia', selected.condominiumDate) +
                 dossierDue('IMI', selected.imiDate) +
@@ -1075,7 +1152,7 @@
           `</div>`
         : `<p class="empty-state">Cria o dossier da habitação para centralizar documentos PDF, prazos de seguro, IMI e condomínio, equipamentos e despesas.</p>`) + '</div>';
     bindDossierFilter(housingHost,'housing');
-    dossierTabs(housingHost,'housing',[['overview','Ficha'],['documents','Documentos'],['history','Histórico']],s.housingTab);
+    dossierTabs(housingHost,'housing',[['overview','Visão geral'],['dates','Prazos'],['documents','Documentos'],['history','Equipamentos e despesas']],s.housingTab);
 
     for (const b of $$('[data-housing-select]', housingHost)) {
       b.onclick = () => { s.housingId = b.dataset.housingSelect; renderHousing(); $('[data-housing-select][aria-pressed=true]', housingHost)?.focus({preventScroll:true}); };
@@ -1178,29 +1255,28 @@
   };
 
   function renderPdfSearchPanel() {
-    const docsHub = $('#documentsHub');
-    if (!docsHub || !D) return;
-    let panel = $('#pdfContentSearchPanel', docsHub);
+    const pane = $('#documents-pdf');
+    if (!pane || pane.hidden || !D) return;
+    let panel = $('#pdfContentSearchPanel', pane);
     if (!panel) {
       panel = document.createElement('section');
       panel.id = 'pdfContentSearchPanel';
       panel.className = 'panel pdf-content-search-panel';
-      const content = $('.life-content', docsHub) || docsHub;
-      content.prepend(panel);
+      pane.append(panel);
     }
     const s = uiState();
     const catalog = D.pdfCatalog(data);
     const withText = catalog.filter(c => Boolean(c.text?.trim())).length;
-    const results = s.pdfQuery.trim() ? D.searchPdfs(data, s.pdfQuery, { sourceKind: s.pdfSource }) : [];
+    const hasPending = catalog.some(c => !c.text?.trim() && c.attachment);
 
     panel.innerHTML =
       `<div class="u-head">` +
-        `<div><p class="eyebrow">PESQUISA DOCUMENTAL LOCAL</p><h3>Pesquisar no conteúdo dos PDFs e faturas</h3>` +
-        `<p>${catalog.length} documento(s) catalogado(s) (movimentos, compras Casa, equipamentos, veículos e habitação) · ${withText} com texto pesquisável. A falha de leitura nunca apaga nem altera nenhum PDF.</p></div>` +
-        `<div class="u-actions">${btn('Extrair texto dos PDFs por ler', 'pdf-index-all', '', 'id="pdfIndexPendingBtn"')}</div>` +
+        `<div><h3>Pesquisa no conteúdo dos PDFs</h3>` +
+        `<p>${withText} de ${catalog.length} documentos com texto pesquisável</p></div>` +
+        `<div class="u-actions">${btn('Extrair texto dos PDFs por ler', 'pdf-index-all', '', 'id="pdfIndexPendingBtn"' + (hasPending ? '' : ' disabled'))}</div>` +
       `</div>` +
       `<div class="pdf-search-controls">` +
-        field('Pesquisar palavra, artigo, matrícula, apólice ou referência nos PDFs', 'pdfSearchInput', s.pdfQuery, 'search', 'id="pdfContentSearchInput" placeholder="Ex.: caldeira, apólice, travões, IMI, frigorífico…"') +
+        field('Pesquisar no texto', 'pdfSearchInput', s.pdfQuery, 'search', 'id="pdfContentSearchInput" placeholder="Artigo, matrícula, apólice ou referência"') +
         select('Origem documental', 'pdfSourceSelect', Object.entries(sourceLabels), s.pdfSource, 'id="pdfContentSourceFilter"') +
       `</div>` +
       `<div id="pdfContentSearchResults" class="pdf-search-results"></div>`;
@@ -1219,13 +1295,13 @@
                     `<p class="pdf-hit-excerpt">${esc(r.excerpt)}</p>` +
                   `</div>` +
                   `<div class="row-actions">` +
-                    (r.attachment ? btn('Abrir PDF', 'pdf-hit-open-file', r.id) : '') +
+                    (r.attachment ? btn('Abrir ficheiro', 'pdf-hit-open-file', r.id) : '') +
                     btn('Abrir origem', 'pdf-hit-open-origin', r.id) +
                   `</div>` +
                 `</article>`
               ).join('')
             : `<p class="practical-empty">Nenhum PDF ou fatura contém “${esc(s.pdfQuery)}” neste filtro.</p>`)
-        : `<p class="muted">Escreve um termo acima para pesquisar no texto extraído e OCR de todos os PDFs do espaço.</p>`;
+        : '';
     };
     drawPdfResults();
 
@@ -1240,7 +1316,7 @@
     if (filter) {
       filter.onchange = e => {
         s.pdfSource = e.target.value;
-        renderPdfSearchPanel();
+        drawPdfResults();
       };
     }
   }
@@ -1285,6 +1361,7 @@
   }
 
   async function indexAllPendingPdfs() {
+    const origin = key;
     const catalog = D.pdfCatalog(data).filter(c => !c.text?.trim() && c.attachment);
     if (!catalog.length) {
       notice('Todos os PDFs anexados já têm texto indexado ou foram verificados.');
@@ -1302,6 +1379,7 @@
         updates.push({ item, text: '', ocrStatus: 'failed' });
         preservedOnFailure++;
       }
+      if (key !== origin) return;
     }
     if (updates.length) {
       commit(() => {
@@ -1466,8 +1544,88 @@
     }
   });
 
-  function noticeSettings(){const p=D.noticePreferences(data),labels={payments:'Pagamentos e renovações',warranties:'Garantias',food:'Validades da despensa',routines:'Equipamentos e rotinas',dossiers:'Veículos e habitação'};form('Configurar avisos',Object.entries(labels).map(([id,label])=>'<div class="notice-preference-row"><label class="checkbox"><input type="checkbox" name="noticeEnabled_'+id+'" '+(p.enabled[id]?'checked':'')+'>'+label+'</label>'+field('Avisar com antecedência (dias)','noticeDays_'+id,p.days[id],'number','min="0" max="365" required')+'</div>').join('')+field('Antecedências de veículos e habitação (dias, separadas por vírgula)','dossierStages',p.dossierStages.join(', '),'text','maxlength="50"')+field('Prioridade alta quando faltarem até (dias)','noticeUrgent',p.urgentDays,'number','min="0" max="30" required'),f=>commit(()=>D.saveNoticePreferences(data,{enabled:Object.fromEntries(Object.keys(labels).map(id=>[id,f.has('noticeEnabled_'+id)])),days:Object.fromEntries(Object.keys(labels).map(id=>[id,Number(f.get('noticeDays_'+id))])),urgentDays:Number(f.get('noticeUrgent')),dossierStages:[...new Set(f.get('dossierStages').split(',').map(n=>n.trim()).filter(Boolean).map(Number))]}),'Configuração de avisos guardada neste espaço.'),'Escolhe as origens e os prazos. Vencidos têm prioridade alta. Estas opções não pagam, dispensam nem alteram os registos de origem.');}
-  document.addEventListener('click',e=>{if(e.target.closest('[data-notice-settings]'))noticeSettings();});
+  function noticeSettings(){const p=D.noticePreferences(data),labels={payments:'Pagamentos e renovações',warranties:'Garantias',routines:'Equipamentos e rotinas',dossiers:'Veículos e habitação'};form('Configurar avisos',Object.entries(labels).map(([id,label])=>'<div class="notice-preference-row"><label class="checkbox"><input type="checkbox" name="noticeEnabled_'+id+'" '+(p.enabled[id]?'checked':'')+'>'+label+'</label>'+field('Avisar com antecedência (dias)','noticeDays_'+id,p.days[id],'number','min="0" max="365" required')+'</div>').join('')+'<label class="checkbox"><input type="checkbox" name="noticeEnabled_budgets" '+(p.enabled.budgets?'checked':'')+'>Orçamentos (80% e limite atingido)</label>'+field('Antecedências de veículos e habitação (dias, separadas por vírgula)','dossierStages',p.dossierStages.join(', '),'text','maxlength="50"')+field('Prioridade alta quando faltarem até (dias)','noticeUrgent',p.urgentDays,'number','min="0" max="30" required'),f=>commit(()=>D.saveNoticePreferences(data,{enabled:{...Object.fromEntries(Object.keys(labels).map(id=>[id,f.has('noticeEnabled_'+id)])),budgets:f.has('noticeEnabled_budgets')},days:Object.fromEntries(Object.keys(labels).map(id=>[id,Number(f.get('noticeDays_'+id))])),urgentDays:Number(f.get('noticeUrgent')),dossierStages:[...new Set(f.get('dossierStages').split(',').map(n=>n.trim()).filter(Boolean).map(Number))]}),'Configuração de avisos guardada neste espaço.'),'Escolhe as origens e os prazos. Vencidos têm prioridade alta. Estas opções não pagam, dispensam nem alteram os registos de origem.');}
+
+  function calendarCandidates() {
+    const {today,rows}=D.notices(data);
+    return rows.filter(item=>!['account','budget'].includes(item.originKind)&&item.effectiveState==='upcoming'&&F.validDate(item.date)&&item.date>=today)
+      .map(item=>{
+        const changeable=/^(eq-plan|warranty-eq|warranty-tx):/.test(item.id);
+        const id=changeable?item.id.slice(0,-11):item.id;
+        const title=item.title.replace(/(?:€\s*\d+(?:[.\s]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.\s]\d{3})*(?:[.,]\d{1,2})?\s*(?:€|\b(?:EUR|euros?)\b))/gi,'').trim().slice(0,180);
+        return {id,title:title||item.areaLabel,date:item.date,area:item.areaLabel};
+      }).sort((a,b)=>a.date.localeCompare(b.date)||a.title.localeCompare(b.title,'pt-PT'));
+  }
+
+  const calendarError=error=>String(error?.message||error).replace(/^Error invoking remote method '[^']+': Error: /,'');
+
+  function noticeCalendar() {
+    const desktop=window.financasDesktop, canConnect=typeof desktop?.calendarStatus==='function';
+    const rows=calendarCandidates(), workspace=key;
+    const items=rows.map(({title,date,area},index)=>`<label class="checkbox calendar-notice-row"><input type="checkbox" name="calendarNotice" value="${index}"><span><strong>${esc(title)}</strong><small>${dateLabel(date)} · ${esc(area)}</small></span></label>`).join('');
+    const setup=canConnect?`<section class="calendar-connection"><p data-calendar-status role="status">A verificar a ligação…</p><div class="row-actions">
+      <button type="button" class="secondary" data-calendar-configure hidden>Importar credenciais JSON</button>
+      <button type="button" class="secondary" data-calendar-connect hidden>Ligar conta Google</button>
+      <button type="button" class="secondary" data-calendar-disconnect hidden>Desligar</button>
+      </div><p data-calendar-setup hidden>Cria um cliente OAuth do tipo Aplicação de computador num projeto com a Google Calendar API ativa e importa o JSON. <a href="https://developers.google.com/identity/protocols/oauth2/native-app" target="_blank" rel="noopener noreferrer">Instruções da Google</a></p></section>`:
+      '<p>A ligação à conta Google está disponível na aplicação Windows.</p>';
+    let connected=false,working=false;
+    form('Google Calendar',`<div id="noticeCalendarForm">${setup}<h3>Avisos a enviar</h3>${items?'<div class="calendar-notice-list">'+items+'</div>':'<p>Não há avisos futuros ativos neste espaço.</p>'}
+      <label>Lembrete<select name="calendarReminder"><option value="900">Na véspera de manhã</option><option value="2340">Dois dias antes de manhã</option><option value="0">Sem lembrete</option></select></label>
+      <p data-calendar-result role="status"></p></div>`,async values=>{
+      const selected=values.getAll('calendarNotice').map(index=>rows[Number(index)]).filter(Boolean);
+      if(!connected||!selected.length||selected.length>50)throw Error('Liga a conta e seleciona entre 1 e 50 avisos.');
+      const current=new Map(calendarCandidates().map(row=>[row.id,row]));
+      if(key!==workspace||selected.some(row=>JSON.stringify(row)!==JSON.stringify(current.get(row.id))))
+        throw Error('Os avisos mudaram. Abre novamente a lista antes de sincronizar.');
+      let result;
+      try { result=await desktop.syncCalendar({space:workspace,rows:selected.map(({id,title,date})=>({id,title,date})),reminder:Number(values.get('calendarReminder'))}); }
+      catch(error){ refreshConnection();throw Error(calendarError(error)); }
+      const info=`${result.created} criados · ${result.updated} atualizados no calendário Equilíbrio.`;
+      if(result.remaining){
+        $('[data-calendar-result]',host).textContent=info+` Falta sincronizar ${result.remaining}. Podes repetir a seleção.`;
+        return false;
+      }
+      notice(info);
+    },'Escolhe os avisos que queres levar para o calendário Equilíbrio. São enviados com título, data e lembrete.','Sincronizar selecionados');
+    const host=$('#noticeCalendarForm'),submit=$('#modalContent button[type=submit]');
+    const configure=$('[data-calendar-configure]',host),connect=$('[data-calendar-connect]',host),disconnect=$('[data-calendar-disconnect]',host),status=$('[data-calendar-status]',host);
+    const updateSubmit=()=>{const count=$$('input[name=calendarNotice]:checked',host).length;submit.disabled=!connected||working||count<1||count>50;};
+    host.onchange=updateSubmit;updateSubmit();
+    async function refreshConnection(info='',snapshot) {
+      if(!canConnect)return;
+      try {
+        const state=snapshot||await desktop.calendarStatus();
+        if(!host.isConnected)return;
+        connected=state.connected;
+        configure.hidden=connected;connect.hidden=!state.configured||connected;disconnect.hidden=!connected;
+        $('[data-calendar-setup]',host).hidden=state.configured;
+        status.textContent=info||(connected?(state.calendarReady?'Ligado ao calendário Equilíbrio.':'Conta ligada. A primeira sincronização cria o calendário Equilíbrio.'):
+          state.configured?'Credenciais importadas. Liga a tua conta Google.':'Importa as credenciais para ligar uma conta.');
+      }catch(error){if(host.isConnected)status.textContent=calendarError(error);}
+      finally{if(host.isConnected)updateSubmit();}
+    }
+    if(canConnect){
+      const operate=async(action,message)=>{
+        if(working)return;
+        working=true;updateSubmit();[configure,connect,disconnect].forEach(button=>button.disabled=true);
+        status.textContent=message;
+        try {
+          const result=await action();
+          await refreshConnection(result?.revoked===false?'Conta desligada no Equilíbrio. Podes retirar a autorização na tua Conta Google.':'',result);
+        }catch(error){await refreshConnection(calendarError(error));}
+        finally{working=false;[configure,connect,disconnect].forEach(button=>button.disabled=false);updateSubmit();}
+      };
+      configure.onclick=()=>operate(()=>desktop.configureCalendar(),'A abrir a seleção do ficheiro…');
+      connect.onclick=()=>operate(()=>desktop.connectCalendar(),'Conclui a autorização Google no browser…');
+      disconnect.onclick=()=>operate(()=>desktop.disconnectCalendar(),'A desligar a conta…');
+      refreshConnection();
+    }
+  }
+  document.addEventListener('click',e=>{
+    if(e.target.closest('[data-notice-settings]'))noticeSettings();
+    if(e.target.closest('[data-notice-calendar]'))noticeCalendar();
+  });
 
   function renderAll() {
     updateTopNoticesBadge();
@@ -1477,7 +1635,7 @@
     if (view === 'casaConsumos') renderConsumos();
     if (view === 'casaVehicles') renderVehicles();
     if (view === 'casaHousing') renderHousing();
-    if (view === 'dataHub' || view === 'documentsHub') renderPdfSearchPanel();
+    if (view === 'documentsHub' || (view === 'dataHub' && window.UnifiedWorkspaceUI?.dataTask() === 'documents')) renderPdfSearchPanel();
   }
 
   if (window.UILifecycle?.register) {
@@ -1497,6 +1655,7 @@
     housingDocumentForm,
     inspectOrEditPdfText,
     indexAllPendingPdfs,
+    renderPdfSearchPanel,
   });
   if (!window.equilibrioStartup?.awaitingChoice) renderAll();
 })();

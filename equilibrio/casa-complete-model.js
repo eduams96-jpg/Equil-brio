@@ -21,7 +21,7 @@
     for(const list of c.lists||[]) {const seen=new Set();for(const i of list.items){const key=i.catalogId||String(i.name).trim().toLocaleLowerCase('pt');if(seen.has(key))throw Error('Produto repetido na lista guardada.');seen.add(key);}}
     for(const row of c.shopping){
       for(const [key,max] of [['note',500],['location',80]])if(row[key]!==undefined&&(typeof row[key]!=='string'||row[key].length>max))throw Error('Detalhes da lista inválidos.');
-      if(row.expiry!==undefined&&row.expiry!==''&&!f.validDate(row.expiry))throw Error('Validade inválida.');
+
       if(row.notFound!==undefined&&(typeof row.notFound!=='boolean'||row.notFound&&row.done))throw Error('Estado do artigo inválido.');
       if(row.storeId&&!c.stores.some(s=>s.id===row.storeId))throw Error('Loja da lista inválida.');
       if(row.purchaseOverride){const o=row.purchaseOverride;if(!row.catalogId||!Number.isSafeInteger(o.packages)||o.packages<1||!money(o.price)||o.price<=0||!quantity(o.packageQty))throw Error('Preço ou embalagens da lista inválidos.');}
@@ -112,9 +112,9 @@
         const row={id:'preview-'+n+'-'+meal,date,meal,recipeId:r.id,servings,done:false};draft.casa.plans.push(row);
         const needs=L().planNeeds(draft,start,day(start,6));draft.casa.plans.pop();
         const missing=needs.reduce((sum,x)=>sum+x.qty,0)-before;
-        const lots=c.stock.filter(l=>r.ingredients.some(i=>i.catalogId===l.catalogId)&&L().remaining(c,l)>0&&(!l.expiry||l.expiry>=date));
-        return {row,missing,expiry:lots.map(l=>l.expiry||'9999').sort()[0]||'9999',opened:lots.filter(l=>l.opened).length,used:counts.get(r.id)||0};
-      }).sort((a,b)=>Number(a.missing>0)-Number(b.missing>0)||a.used-b.used||a.expiry.localeCompare(b.expiry)||b.opened-a.opened||a.row.recipeId.localeCompare(b.row.recipeId));
+        const lots=c.stock.filter(l=>r.ingredients.some(i=>i.catalogId===l.catalogId)&&L().remaining(c,l)>0);
+        return {row,missing,opened:lots.filter(l=>l.opened).length,used:counts.get(r.id)||0};
+      }).sort((a,b)=>Number(a.missing>0)-Number(b.missing>0)||a.used-b.used||b.opened-a.opened||a.row.recipeId.localeCompare(b.row.recipeId));
       const row=ranked[0].row;draft.casa.plans.push(row);rows.push(row);counts.set(row.recipeId,(counts.get(row.recipeId)||0)+1);
     }
     return {start,servings,rows,needs:L().planNeeds(draft,start,day(start,6))};
@@ -149,7 +149,7 @@
         if(row.storeId!==store.id)delete row.purchaseOverride;row.storeId=store.id;
       }
     }
-    for(const key of ['note','location','expiry'])if(input[key]!==undefined)row[key]=input[key];
+    for(const key of ['note','location'])if(input[key]!==undefined)row[key]=input[key];
     if(input.notFound!==undefined){row.notFound=input.notFound;if(input.notFound)row.done=false;}
     if(!row.catalogId){if(input.name!==undefined)row.name=String(input.name).trim();if(input.qty!==undefined)row.qty=String(input.qty).trim();}
     if(input.purchaseOverride===null)delete row.purchaseOverride;

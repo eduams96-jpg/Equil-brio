@@ -892,6 +892,7 @@
               summary: f.get("summary").trim(),
               next: f.get("next").trim(),
             };
+            if (note?.next === record.next && note.nextReviewed) record.nextReviewed = true;
             data.monthlyConclusions = data.monthlyConclusions.filter(
               (r) => r.month !== selectedMonth,
             );
@@ -972,41 +973,114 @@
     window.DailyUI?.renderImport();
   }
 
-  let agendaLayout=innerWidth<600?'list':'calendar',agendaStatus='all',agendaDay='',agendaPageScope='',agendaListPage=0,agendaDayPage=0;
+  const narrowAgenda = window.matchMedia('(max-width: 760px)');
+  const agendaIcon = name => window.InterfaceUI?.icon(name) || '';
+  const agendaDone = row => row.source === 'completed' || row.agendaCompleted;
+  let agendaLayout='',agendaHorizon='',agendaStatus='all',agendaDay='',agendaPageScope='',agendaListPage=0,agendaDayPage=0;
+  narrowAgenda.addEventListener('change', () => {
+    if (view === 'planner' && !agendaLayout && !agendaHorizon) renderAgenda();
+  });
+  function agendaPriorities(timeline, today) {
+    const groups = [
+      {id:'late', label:'Em atraso', icon:'alert', empty:'Tudo em dia', rows:[]},
+      {id:'today', label:'Hoje', icon:'clock', empty:'Sem compromissos', rows:[]},
+      {id:'week', label:'Próximos 7 dias', icon:'calendar', empty:'Sem compromissos', rows:[]},
+    ];
+    const weekEnd = FinancePlus.dayAdd(today, 7);
+    for (const row of timeline) {
+      if (agendaDone(row) || !row.date || row.date > weekEnd) continue;
+      groups[row.date < today ? 0 : row.date === today ? 1 : 2].rows.push(row);
+    }
+    return groups;
+  }
+  function renderAgendaPriorities(groups) {
+    const target = document.querySelector('#agendaPriorities');
+    target.innerHTML = groups.map(group => {
+      const first = group.rows[0];
+      return `<button type="button" class="secondary agenda-priority is-${group.id}${first ? ' has-items' : ''}" data-agenda-horizon="${group.id}" aria-pressed="${agendaHorizon === group.id}">
+        <span class="agenda-priority-icon">${agendaIcon(group.icon)}</span>
+        <span class="agenda-priority-main"><strong>${group.label}</strong><small>${first ? esc(first.description) : group.empty}</small></span>
+        <span class="agenda-priority-meta"><strong>${group.rows.length}</strong>${first ? `<small>${dateLabel(first.date)}</small>` : ''}</span>
+      </button>`;
+    }).join('');
+    for (const button of target.querySelectorAll('[data-agenda-horizon]')) button.onclick = () => {
+      const id = button.dataset.agendaHorizon;
+      agendaHorizon = agendaHorizon === id ? '' : id;
+      renderAgenda();
+      target.querySelector(`[data-agenda-horizon=${id}]`)?.focus({preventScroll:true});
+    };
+  }
   function agendaPager(kind,total,page){const pages=Math.ceil(total/50);return pages>1?'<nav class="ex-agenda-pager" aria-label="Páginas de compromissos"><button type="button" class="secondary" data-agenda-page="'+kind+'-prev" '+(!page?'disabled':'')+'>Anterior</button><span>'+String(page*50+1)+'–'+Math.min(total,(page+1)*50)+' de '+total+'</span><button type="button" class="secondary" data-agenda-page="'+kind+'-next" '+(page>=pages-1?'disabled':'')+'>Seguinte</button></nav>':'';}
   function renderAgenda() {
     const host=document.querySelector('#paymentCalendar');if(!host)return;
-    const r=ExperienceFinance.agenda(data,schedule({ includeCompletedGenerated: true }),month,agendaStatus),today=F.today();
+    const timeline = schedule({ includeCompletedGenerated: true }), today = F.today();
+    const r = ExperienceFinance.agenda(data, timeline, month, agendaStatus);
+    const priorities = agendaPriorities(timeline, today);
+    const priority = priorities.find(group => group.id === agendaHorizon);
+    const layout = priority ? 'list' : agendaLayout || (narrowAgenda.matches ? 'list' : 'calendar');
+    const displayRows = priority?.rows || r.rows;
+    const listRows = !priority && agendaStatus === 'all' && month === today.slice(0,7)
+      ? [...displayRows].sort((a,b) => Number(Boolean(agendaDone(a))) - Number(Boolean(agendaDone(b))))
+      : displayRows;
+    renderAgendaPriorities(priorities);
     if(!agendaDay.startsWith(month))agendaDay=today.startsWith(month)?today:month+'-01';
-    const scope=month+'|'+agendaStatus+'|'+agendaDay;if(scope!==agendaPageScope){agendaListPage=agendaDayPage=0;agendaPageScope=scope;}
-    agendaListPage=Math.min(agendaListPage,Math.max(0,Math.ceil(r.rows.length/50)-1));
+    const scope=month+'|'+agendaStatus+'|'+agendaDay+'|'+agendaHorizon;if(scope!==agendaPageScope){agendaListPage=agendaDayPage=0;agendaPageScope=scope;}
+    agendaListPage=Math.min(agendaListPage,Math.max(0,Math.ceil(listRows.length/50)-1));
     const days=new Date(+month.slice(0,4),+month.slice(5,7),0).getDate(),start=(new Date(month+'-01T12:00:00').getDay()+6)%7;
-    const done=p=>p.source==='completed'||p.agendaCompleted;
-    const allRows=agendaStatus==='all'?r.rows:ExperienceFinance.agenda(data,schedule({ includeCompletedGenerated: true }),month,'all').rows,counts={all:allRows.length,open:allRows.filter(p=>!done(p)).length,overdue:allRows.filter(p=>!done(p)&&p.date<today).length,completed:allRows.filter(done).length};
-    const head=document.querySelector('#planner .planner-agenda-head');if(head&&!head.dataset.agendaV2){head.dataset.agendaV2='1';const h=head.querySelector('h2'),p=head.querySelector('h2+p');if(h)h.textContent='Agenda';if(p)p.textContent='O que tens para pagar e receber este mês, e o que já ficou registado.';}
+    const done=agendaDone;
+    const allRows=agendaStatus==='all'?r.rows:ExperienceFinance.agenda(data,timeline,month,'all').rows,counts={all:allRows.length,open:allRows.filter(p=>!done(p)).length,overdue:allRows.filter(p=>!done(p)&&p.date<today).length,completed:allRows.filter(done).length};
     const tools=document.querySelector('#agendaMonthTools');tools.innerHTML='';
     const monthName=new Date(month+'-01T12:00:00').toLocaleDateString('pt-PT',{month:'long',year:'numeric'});
-    const filter=document.querySelector('#plannerAgendaFilters');filter.innerHTML='<div class="ag-month"><button type="button" class="secondary" data-agenda-step="-1" aria-label="Mês anterior">‹</button><label class="ag-month-label"><span>'+esc(monthName.charAt(0).toUpperCase()+monthName.slice(1))+'</span><input id="agendaMonthPicker" type="month" value="'+month+'" aria-label="Mês e ano"></label><button type="button" class="secondary" data-agenda-step="1" aria-label="Mês seguinte">›</button><button type="button" class="secondary" data-agenda-today>Hoje</button></div><div class="ag-chips" role="group" aria-label="Estado">'+[['all','Todos'],['open','Por registar'],['overdue','Em atraso'],['completed','Registados']].map(([id,label])=>'<button type="button" class="secondary'+(id==='overdue'&&counts.overdue?' is-alert':'')+'" data-agenda-status="'+id+'" aria-pressed="'+(agendaStatus===id)+'">'+label+'<small>'+counts[id]+'</small></button>').join('')+'</div><div class="ag-seg" role="group" aria-label="Vista">'+['calendar','list'].map(id=>'<button type="button" class="secondary '+(agendaLayout===id?'active':'')+'" data-agenda-layout="'+id+'" aria-pressed="'+(agendaLayout===id)+'">'+(id==='calendar'?'Calendário':'Lista')+'</button>').join('')+'</div>';
+    const filter = document.querySelector('#plannerAgendaFilters');
+    const statuses = [['all','Todos'],['open','Por registar'],['overdue','Em atraso'],['completed','Registados']];
+    const layouts = [['calendar','Calendário'],['list','Lista']];
+    filter.innerHTML = `<div class="agenda-toolbar-main">
+      <div class="ag-month" role="group" aria-label="Navegar por mês">
+        <button type="button" class="secondary ag-month-arrow" data-agenda-step="-1" aria-label="Mês anterior">${agendaIcon('chevron-left')}</button>
+        <label class="ag-month-label"><span>${esc(monthName.charAt(0).toUpperCase()+monthName.slice(1))}</span>${agendaIcon('chevron-down')}<input id="agendaMonthPicker" type="month" value="${month}" aria-label="Mês e ano"></label>
+        <button type="button" class="secondary ag-month-arrow" data-agenda-step="1" aria-label="Mês seguinte">${agendaIcon('chevron-right')}</button>
+        <button type="button" class="secondary" data-agenda-today>${agendaIcon('clock')}Mês atual</button>
+      </div>
+      <div class="ag-seg" role="group" aria-label="Vista">${layouts.map(([id,label])=>`<button type="button" class="secondary ${layout===id?'active':''}" data-agenda-layout="${id}" aria-pressed="${layout===id}">${agendaIcon(id)}${label}</button>`).join('')}</div>
+    </div>
+    <div class="agenda-toolbar-status">
+      <div class="ag-chips" role="group" aria-label="Filtrar compromissos por estado" ${priority?'hidden':''}>${statuses.map(([id,label])=>`<button type="button" class="secondary${id==='overdue'&&counts.overdue?' is-alert':''}" data-agenda-status="${id}" aria-pressed="${agendaStatus===id}">${label}<small>${counts[id]}</small></button>`).join('')}</div>
+      ${priority?`<button type="button" class="secondary ag-return" data-agenda-return>${agendaIcon('back')}Voltar ao mês</button>`:''}
+    </div>`;
     const byDay=new Map();for(const p of r.rows){if(!byDay.has(p.date))byDay.set(p.date,[]);byDay.get(p.date).push(p);}
     const tone=p=>done(p)?'is-done':p.date<today?'is-late':p.type==='income'?'is-in':'is-out';
     const calendar='<div class="ex-calendar ag-calendar" aria-label="Agenda mensal">'+['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(d=>'<span class="ex-weekday">'+d+'</span>').join('')+'<span class="ex-calendar-offset" style="grid-column:span '+Math.max(1,start)+';'+(!start?'display:none':'')+'"></span>'+Array.from({length:days},(_,i)=>{const date=month+'-'+String(i+1).padStart(2,'0'),rows=byDay.get(date)||[],weekday=(start+i)%7,out=F.money(rows.filter(p=>p.type==='expense').reduce((n,p)=>n+p.amount,0)),inc=F.money(rows.filter(p=>p.type==='income').reduce((n,p)=>n+p.amount,0));return '<button type="button" class="ex-day ag-day'+(agendaDay===date?' active':'')+(date===today?' is-today':'')+(weekday>4?' is-weekend':'')+(rows.length?' has-items':'')+(rows.some(p=>!done(p)&&p.date<today)?' has-late':'')+'" data-agenda-day="'+date+'" aria-pressed="'+(agendaDay===date)+'" aria-label="'+esc(dateLabel(date))+': '+rows.length+' compromisso(s)"><b>'+String(i+1)+'</b>'+rows.slice(0,3).map(p=>'<span class="ag-pill '+tone(p)+'"><i></i>'+esc(p.description)+'</span>').join('')+(rows.length>3?'<small class="ag-more">+ '+(rows.length-3)+'</small>':'')+(out||inc?'<em class="ag-day-total'+(inc>=out?' positive':'')+'">'+(inc>=out?'+':'−')+eur(Math.abs(F.money(inc-out)))+'</em>':'')+'</button>';}).join('')+'</div>';
-    const listGroups=new Map();for(const p of r.rows.slice(agendaListPage*50,(agendaListPage+1)*50)){if(!listGroups.has(p.date))listGroups.set(p.date,[]);listGroups.get(p.date).push(p);}
+    const listGroups=new Map();
+    for(const p of listRows.slice(agendaListPage*50,(agendaListPage+1)*50)){
+      const groupKey = (done(p) && !priority && agendaStatus === 'all' ? 'registered|' : '') + p.date;
+      if(!listGroups.has(groupKey))listGroups.set(groupKey,[]);listGroups.get(groupKey).push(p);
+    }
     const selectedDay=byDay.get(agendaDay)||[];agendaDayPage=Math.min(agendaDayPage,Math.max(0,Math.ceil(selectedDay.length/50)-1));
-    const list='<div class="ex-agenda-list">'+[...listGroups].sort(([a],[b])=>a.localeCompare(b)).map(([date,rows])=>'<section><h4>'+dateLabel(date)+'</h4>'+scheduleRows(rows,{planner:true})+'</section>').join('')+'</div>'+agendaPager('list',r.rows.length,agendaListPage);
-    host.innerHTML=(agendaLayout==='calendar'?calendar:list)+(!r.rows.length?'<p class="empty-state">Sem compromissos com este filtro.</p>':'')+'<div id="agendaRows" class="ex-selected-day"><div class="ag-day-head"><h4>'+esc((d=>d.charAt(0).toUpperCase()+d.slice(1))(new Date(agendaDay+'T12:00:00').toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'})))+'</h4><small>'+(selectedDay.length?selectedDay.length+' compromisso'+(selectedDay.length===1?'':'s')+' · '+eur(F.money(selectedDay.reduce((n,p)=>n+(p.type==='income'?p.amount:p.type==='expense'?-p.amount:0),0))):'Sem compromissos')+'</small></div>'+(selectedDay.length?scheduleRows(selectedDay.slice(agendaDayPage*50,(agendaDayPage+1)*50),{planner:true}):'<p class="ag-day-empty">Nada marcado para este dia.</p>')+agendaPager('day',selectedDay.length,agendaDayPage)+'</div>';
-    const dayRows=host.querySelector('#agendaRows');dayRows.hidden=agendaLayout==='list';const sidebar=document.querySelector('.planner-agenda-sidebar');sidebar.querySelector('#agendaRows')?.remove();sidebar.prepend(dayRows);dayRows.classList.add('panel');
+    const list='<div class="ex-agenda-list">'+[...listGroups.values()].map(rows=>'<section><h4>'+dateLabel(rows[0].date)+(done(rows[0])&&agendaStatus==='all'?' <small>Registados</small>':'')+'</h4>'+scheduleRows(rows,{planner:true})+'</section>').join('')+'</div>'+agendaPager('list',listRows.length,agendaListPage);
+    host.innerHTML=(priority?'<h3 class="agenda-horizon-title" tabindex="-1">'+priority.label+'</h3>':'')+(layout==='calendar'?calendar:list)+(!displayRows.length?'<p class="empty-state">Sem compromissos com este filtro.</p>':'')+'<div id="agendaRows" class="ex-selected-day"><div class="ag-day-head"><h4>'+esc((d=>d.charAt(0).toUpperCase()+d.slice(1))(new Date(agendaDay+'T12:00:00').toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'})))+'</h4><small>'+(selectedDay.length?selectedDay.length+' compromisso'+(selectedDay.length===1?'':'s')+' · '+eur(F.money(selectedDay.reduce((n,p)=>n+(p.type==='income'?p.amount:p.type==='expense'?-p.amount:0),0))):'Sem compromissos')+'</small></div>'+(selectedDay.length?scheduleRows(selectedDay.slice(agendaDayPage*50,(agendaDayPage+1)*50),{planner:true}):'<p class="ag-day-empty">Nada marcado para este dia.</p>')+agendaPager('day',selectedDay.length,agendaDayPage)+'</div>';
+    const dayRows=host.querySelector('#agendaRows');dayRows.hidden=layout==='list';const sidebar=document.querySelector('.planner-agenda-sidebar');sidebar.querySelector('#agendaRows')?.remove();sidebar.prepend(dayRows);dayRows.classList.add('panel');
+    const planner = document.querySelector('#planner');
+    planner.dataset.agendaView=layout;
+    planner.dataset.agendaScope=priority ? 'priority' : 'month';
     let skippedBox=document.querySelector('#agendaSkipped');const skipped=window.skippedOccurrences?window.skippedOccurrences(month):[];if(!skippedBox){skippedBox=document.createElement('section');skippedBox.id='agendaSkipped';skippedBox.className='panel ag-skipped';}dayRows.after(skippedBox);skippedBox.hidden=!skipped.length;skippedBox.innerHTML=skipped.length?'<div class="ag-skipped-head"><h4>Saltados este mês</h4><small>'+skipped.length+' · não contam para a Agenda nem para os atrasos</small></div>'+skipped.map(x=>'<div class="ag-skipped-row"><div><b>'+esc(x.name)+'</b><small>'+dateLabel(x.date)+(x.amount?' · '+eur(x.amount):'')+(x.reason?' · '+esc(x.reason):'')+'</small></div><button type="button" class="secondary" data-action="restore-occurrence" data-id="'+esc(x.id)+'">Repor</button></div>').join(''):'';
-    let facts=document.querySelector('#agendaMonthFacts');if(!facts){facts=document.createElement('div');facts.id='agendaMonthFacts';}
-    const metrics=document.querySelector('#agendaSummary');if(metrics)metrics.prepend(facts);
+    const facts = document.querySelector('#agendaMonthFacts');
     const openIncome=F.money(allRows.filter(p=>!done(p)&&p.type==='income').reduce((n,p)=>n+p.amount,0)),lateValue=F.money(allRows.filter(p=>!done(p)&&p.date<today&&p.type==='expense').reduce((n,p)=>n+p.amount,0));
     facts.innerHTML='<article class="panel approved-metric ag-tile is-out"><span>A pagar</span><strong class="amount">'+eur(r.outgoing)+'</strong><small>'+(counts.overdue?'<b class="negative">'+counts.overdue+' em atraso · '+eur(lateValue)+'</b>':'nada em atraso')+'</small></article><article class="panel approved-metric ag-tile is-in"><span>A receber</span><strong class="amount">'+eur(openIncome)+'</strong><small>entradas por registar</small></article><article class="panel approved-metric ag-tile is-done"><span>Já registado</span><strong class="amount">'+eur(r.registered)+'</strong><small>'+counts.completed+' de '+counts.all+' compromissos</small></article>';
     let services=document.querySelector('#agendaMonthServices');if(!services){services=document.createElement('article');services.id='agendaMonthServices';services.className='panel';document.querySelector('.planner-agenda-grid').after(services);}
     const subscriptions=ExperienceFinance.agendaSubscriptions(data,allRows,month);services.innerHTML='<div class="approved-card-heading"><h3>Subscrições do mês</h3><button type="button" class="secondary" id="agendaManageServices">Gerir subscrições</button></div><p class="muted">As cobranças previstas vêm das subscrições configuradas. As despesas categorizadas como Subscrições aparecem como histórico.</p><div class="table-wrap"><table><thead><tr><th>Serviço</th><th>Valor</th><th>Data de débito</th><th>Estado</th></tr></thead><tbody>'+subscriptions.slice(0,100).map(p=>{const stateLabel=p.historyOnly?'Registada no histórico':done(p)?'Registada':p.date<today?'Em atraso':'Prevista';return '<tr><td><span class="provider-name">'+ProviderIcons.html(data.subscriptions.find(s=>s.id===p.subscriptionId)?.name||p.description)+'<span>'+esc(p.description)+'<br><small class="muted">'+stateLabel+'</small></span></span></td><td class="amount">'+eur(p.amount)+'</td><td>'+dateLabel(p.date)+'</td><td><span class="approved-state '+(done(p)?'confirmed':'pending')+'">'+stateLabel+'</span></td></tr>';}).join('')+'</tbody></table></div>'+(!subscriptions.length?'<p class="empty-state">Sem cobranças previstas nem despesas de subscrição registadas neste mês.</p>':'')+(subscriptions.length>100?'<p>Mostradas 100 de '+subscriptions.length+' cobranças. Usa a vista Lista para consultar as restantes.</p>':'');
     document.querySelector('#agendaManageServices').onclick=()=>PlanningManagerUI.openSubscriptions();window.UnifiedWorkspaceUI?.refreshAgenda();
-    filter.querySelectorAll('[data-agenda-step]').forEach(b=>b.onclick=()=>{const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+Number(b.dataset.agendaStep));month=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');document.querySelector('#monthPicker').value=month;render();});
-    filter.querySelector('#agendaMonthPicker').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){month=e.target.value;document.querySelector('#monthPicker').value=month;render();}};
-    filter.querySelector('[data-agenda-today]').onclick=()=>{month=today.slice(0,7);agendaDay=today;document.querySelector('#monthPicker').value=month;render();};
-    filter.querySelectorAll('[data-agenda-layout]').forEach(b=>b.onclick=()=>{agendaLayout=b.dataset.agendaLayout;renderAgenda();});filter.querySelectorAll('[data-agenda-status]').forEach(b=>b.onclick=()=>{agendaStatus=b.dataset.agendaStatus;renderAgenda();});host.querySelectorAll('[data-agenda-day]').forEach(b=>b.onclick=()=>{agendaDay=b.dataset.agendaDay;renderAgenda();});
+    const changeAgendaMonth = (value, focusTarget) => {
+      agendaHorizon=''; month=value; document.querySelector('#monthPicker').value=month;
+      render();
+      filter.querySelector(focusTarget)?.focus({preventScroll:true});
+    };
+    filter.querySelectorAll('[data-agenda-step]').forEach(b=>b.onclick=()=>changeAgendaMonth(ExperienceFinance.shift(month,Number(b.dataset.agendaStep)), `[data-agenda-step="${b.dataset.agendaStep}"]`));
+    const monthPicker=filter.querySelector('#agendaMonthPicker');
+    monthPicker.onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value))changeAgendaMonth(e.target.value,'#agendaMonthPicker');};
+    monthPicker.addEventListener('click',()=>{try{monthPicker.showPicker?.();}catch{}});
+    filter.querySelector('[data-agenda-today]').onclick=()=>{agendaDay=today;changeAgendaMonth(today.slice(0,7),'[data-agenda-today]');};
+    const back=filter.querySelector('[data-agenda-return]');if(back)back.onclick=()=>{agendaHorizon='';renderAgenda();filter.querySelector('[data-agenda-layout][aria-pressed=true]')?.focus();};
+    filter.querySelectorAll('[data-agenda-layout]').forEach(b=>b.onclick=()=>{agendaLayout=b.dataset.agendaLayout;agendaHorizon='';renderAgenda();filter.querySelector(`[data-agenda-layout=${agendaLayout}]`)?.focus();});filter.querySelectorAll('[data-agenda-status]').forEach(b=>b.onclick=()=>{agendaStatus=b.dataset.agendaStatus;renderAgenda();filter.querySelector(`[data-agenda-status=${agendaStatus}]`)?.focus();});host.querySelectorAll('[data-agenda-day]').forEach(b=>b.onclick=()=>{agendaDay=b.dataset.agendaDay;renderAgenda();});
     document.querySelectorAll('#planner [data-agenda-page]').forEach(b=>b.onclick=()=>{const [kind,direction]=b.dataset.agendaPage.split('-');if(kind==='list')agendaListPage+=direction==='next'?1:-1;else agendaDayPage+=direction==='next'?1:-1;renderAgenda();const target=document.querySelector('#planner [data-agenda-page="'+b.dataset.agendaPage+'"]:not(:disabled)')||document.querySelector('#planner [data-agenda-page="'+kind+'-prev"]:not(:disabled)');target?.focus({preventScroll:true});});
     document.querySelectorAll('[data-planner-insight]').forEach(b=>b.onclick=()=>{const mode=b.dataset.plannerInsight;if(mode==='overdue'){agendaStatus='overdue';agendaLayout='list';renderAgenda();return;}const candidates=mode==='largest'?r.open.filter(p=>p.type!=='income').sort((a,b)=>b.amount-a.amount):schedule().filter(p=>p.source!=='completed'&&p.date>=today&&p.date<=FinancePlus.dayAdd(today,30)).sort((a,b)=>a.date.localeCompare(b.date));const item=candidates[0];if(!item)return;agendaStatus='open';agendaLayout='calendar';agendaDay=item.date;month=item.date.slice(0,7);document.querySelector('#monthPicker').value=month;render();document.querySelector('#agendaRows')?.scrollIntoView({block:'center'});});
     document.querySelectorAll('#planner [data-action="settle-pending"]').forEach(b=>{b.insertAdjacentHTML('afterend',button('Pagamento parcial','partial-payment',b.dataset.id,'link-button')+button('Reagendar','workflow-reschedule',b.dataset.id,'link-button'));});
@@ -1172,11 +1246,11 @@
     document.querySelector("#modal [name=description]")?.addEventListener("change", () => queueMicrotask(sync));
     sync();
   }
-  function categoryForm(from = "") {
+  function categoryForm(from = "", under = "") {
     const parts = F.categoryParts(from),
-      parent = parts.length > 1 ? F.categoryPath(parts.slice(0, -1)) : "";
+      parent = parts.length > 1 ? F.categoryPath(parts.slice(0, -1)) : under;
     form(
-      from ? "Editar categoria" : "Adicionar categoria",
+      from ? "Editar categoria" : under ? "Adicionar subcategoria" : "Adicionar categoria",
       field(
         "Nome",
         "categoryName",
@@ -1207,6 +1281,10 @@
     );
   }
   actions["category-create"] = () => categoryForm();
+  actions["category-create-child"] = (name) => {
+    const parent = C.categoryList(data).find(c => c.name === name && !c.archived && c.level < 4);
+    if (parent) categoryForm("", parent.name);
+  };
   actions["category-edit"] = categoryForm;
   actions["category-toggle"] = (name) =>
     commit(() => {
@@ -1246,6 +1324,7 @@
     );
   };
   let categoryDirectoryDirty = true;
+  let categoryFilterSpace, categoryQuery = "", categorySelection = "";
   function refreshCategoryDirectory() {
     categoryDirectoryDirty = false;
     let host = document.getElementById("categoryDirectory");
@@ -1258,25 +1337,65 @@
     const advanced = document.querySelector(
       "#categoryWorkbench .complete-content",
     );
-    const parents = list.filter((c) => !c.parent);
-    const renderChild = (entry) => {
-      const children = list.filter((c) => c.parent === entry.name), label = F.categoryParts(entry.name).at(-1) || entry.name;
-      return `<div class="category-directory-branch level-${entry.level}"><div class="category-directory-row is-subcategory"><div><b>${esc(label)}</b><small>${entry.count ? entry.count + " movimentos · Em uso" : "Sem movimentos"}${entry.archived ? " · Arquivada" : ""}${children.length ? ` · ${children.length} nível${children.length === 1 ? "" : "eis"} abaixo` : ""}</small></div><div class="row-actions">${button("Editar", "category-edit", entry.name, "secondary")}${button(entry.archived ? "Reativar" : "Arquivar", "category-toggle", entry.name, "secondary")}${button("Eliminar", "category-delete", entry.name, "secondary danger-action")}</div></div>${children.length ? `<div class="category-children nested-level">${children.map(renderChild).join("")}</div>` : ""}</div>`;
+    const byParent = new Map();
+    for (const entry of list) {
+      const parent = entry.parent || "";
+      if (!byParent.has(parent)) byParent.set(parent, []);
+      byParent.get(parent).push(entry);
+    }
+    const parents = byParent.get("") || [], entries = new Map(list.map(entry => [entry.name, entry]));
+    if (categoryFilterSpace !== key) {
+      categoryFilterSpace = key;
+      categoryQuery = "";
+      categorySelection = "";
+    }
+    const icon = name => window.InterfaceUI?.icon(name) || "";
+    const categoryActions = entry => `<div class="row-actions category-entry-buttons">
+      ${button("Editar", "category-edit", entry.name, "secondary")}
+      <details class="category-entry-actions"><summary>${icon("more")}Mais ações</summary><div>
+        ${!entry.archived && entry.level < 4 ? button("Adicionar subcategoria", "category-create-child", entry.name, "secondary") : ""}
+        ${button(entry.archived ? "Reativar" : "Arquivar", "category-toggle", entry.name, "secondary")}
+        ${button("Eliminar", "category-delete", entry.name, "secondary danger-action")}
+      </div></details></div>`;
+    const statusText = entry => `${entry.count ? entry.count + (entry.count === 1 ? " movimento" : " movimentos") : "Sem movimentos"}${entry.archived ? " · Arquivada" : ""}`;
+    const row = (entry, showPath = false) => {
+      const branches = byParent.get(entry.name)?.length || 0;
+      const label = F.categoryParts(entry.name).at(-1) || entry.name;
+      return `<button type="button" class="category-choice" data-category-path="${esc(entry.name)}"><span class="category-choice-icon">${icon(branches ? 'box' : 'tag')}</span><span><b>${esc(label)}</b><small>${showPath&&entry.parent?`${esc(entry.parent)} · `:''}${statusText(entry)}</small></span>${branches?`<span class="category-choice-count">${branches}</span>`:''}${icon('forward')}</button>`;
     };
-    const families = parents.map((parent) => {
-      const children = list.filter((c) => c.parent === parent.name);
-      const status = `${parent.count ? parent.count + " movimentos" : "Sem movimentos"}${parent.archived ? " · Arquivada" : ""}`;
-      return `<details class="category-family"><summary><span><b>${esc(parent.name)}</b><small>${status}</small></span><span class="category-family-count">${children.length} subcategoria${children.length === 1 ? "" : "s"}</span></summary><div class="category-family-body"><div class="row-actions category-family-actions">${button("Editar categoria", "category-edit", parent.name, "secondary")}${button(parent.archived ? "Reativar" : "Arquivar", "category-toggle", parent.name, "secondary")}${button("Eliminar", "category-delete", parent.name, "secondary danger-action")}</div>${children.length ? `<div class="category-children">${children.map(renderChild).join("")}</div>` : '<p class="muted category-no-children">Sem subcategorias.</p>'}</div></details>`;
-    }).join("");
     const correctionCount = C.suggestedCorrections(data).length;
     host.innerHTML =
-      '<div class="category-directory-intro"><p>Organiza por categoria. Abre apenas o grupo que queres alterar.</p>' +
+      '<div class="category-directory-intro"><label>Pesquisar categorias<input type="search" placeholder="Categoria ou subcategoria"></label>' +
       button("+ Adicionar categoria", "category-create", "", "primary") +
-      '<button type="button" class="secondary" data-category-cleanup>Arrumar repetidas</button>' +
       (correctionCount ? '<button type="button" class="secondary" data-category-corrections>Correções sugeridas (' + correctionCount + ')</button>' : '') +
-      '</div><div class="category-directory category-directory-grouped">' +
-      families +
-      '</div><details class="category-tools"><summary>Regras e operações avançadas</summary></details>';
+      '</div><div class="category-browser" aria-label="Organização das categorias"></div><details class="category-tools"><summary>Regras e operações avançadas</summary><button type="button" class="secondary" data-category-cleanup>Arrumar repetidas</button></details>';
+    const search = host.querySelector('input[type="search"]');
+    const browser = host.querySelector('.category-browser');
+    search.value = categoryQuery;
+    function drawCategories() {
+      const query = PracticalFinance.norm(categoryQuery);
+      const parts = F.categoryParts(categorySelection);
+      while (parts.length && !entries.has(F.categoryPath(parts))) parts.pop();
+      categorySelection = F.categoryPath(parts);
+      if (query) {
+        const results = list.filter(entry => PracticalFinance.norm(entry.name).includes(query));
+        browser.innerHTML = `<section class="category-browser-panel"><h3>Resultados <small>${results.length}</small></h3>${results.length?`<div class="category-choice-list">${results.map(entry=>row(entry,true)).join('')}</div>`:'<p class="category-search-empty muted" role="status">Nenhuma categoria corresponde à pesquisa.</p>'}</section>`;
+        return;
+      }
+      const current = entries.get(categorySelection), children = current ? byParent.get(current.name) || [] : parents;
+      const crumb = parts.slice(0,-1).map((part,i)=>`<button type="button" data-category-open="${esc(F.categoryPath(parts.slice(0,i+1)))}">${esc(part)}</button>`).join('');
+      browser.innerHTML = `<section class="category-browser-panel"><nav class="category-crumbs" aria-label="Caminho da categoria"><button type="button" data-category-open="">Todas as categorias</button>${crumb}${current?`<b aria-current="page">${esc(parts.at(-1))}</b>`:''}</nav>${current?`<header class="category-current"><div><h3 tabindex="-1">${esc(parts.at(-1))}</h3><span>${statusText(current)}</span></div>${categoryActions(current)}</header><h4>Subcategorias <small>${children.length}</small></h4>`:'<h3 tabindex="-1">Categorias principais</h3>'}${children.length?`<div class="category-choice-list">${children.map(entry=>row(entry)).join('')}</div>`:`<p class="muted">${current?'Sem subcategorias neste nível.':'Ainda não há categorias.'}</p>`}</section>`;
+    }
+    search.oninput = () => { categoryQuery = search.value; drawCategories(); };
+    browser.onclick = event => {
+      const choice = event.target.closest('[data-category-path],[data-category-open]');
+      if (!choice) return;
+      categorySelection = choice.dataset.categoryPath ?? choice.dataset.categoryOpen;
+      search.value = categoryQuery = '';
+      drawCategories();
+      browser.querySelector('h3')?.focus({preventScroll:true});
+    };
+    drawCategories();
     if (advanced) host.querySelector(".category-tools").append(advanced);
   }
   function refresh() {

@@ -1,0 +1,38 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const F=require('../finance.js');
+const P=require('../features-model.js');
+const D=require('../dossiers-model.js');
+
+test('avisos de orçamento usam despesa líquida, subcategorias e limite efetivo do mês',t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date(2026,5,9,12)});
+  const d=F.empty();
+  d.accounts=[{id:'a',name:'Conta',type:'Banco',balance:1000}];
+  F.migrateLedgerCore(d);
+  P.saveBudget(d,'','2026-06',{category:'Alimentação',limit:300});
+  const add=(id,date,amount,extra={})=>F.add(d,{id,type:'expense',date,amount,account:'Conta',description:id,category:'Alimentação / Mercearia',...extra});
+  const read=today=>D.notices(d,{today,area:'budgets'}).rows;
+  add('inicio','2026-06-08',239.99);
+  add('limiar','2026-06-09',.01);
+  add('limite','2026-06-10',60);
+  add('excedido','2026-06-11',5);
+  add('reembolso','2026-06-12',10,{type:'income',refundOf:'inicio'});
+  add('fora','2026-06-10',90,{category:'Roupa'});
+  assert.deepEqual(read('2026-06-08'),[]);
+  const [warning]=read('2026-06-09');
+  assert.equal(warning.stage,80);
+  assert.equal(warning.amount,240);
+  D.reviewNotice(d,warning.id,'dismissed');
+  assert.deepEqual(read('2026-06-09'),[]);
+  const [reached]=read('2026-06-10');
+  assert.equal(reached.id,warning.id);
+  assert.equal(reached.stage,100);
+  assert.match(reached.detail,/Atingiste o limite/);
+  assert.match(read('2026-06-11')[0].detail,/Ultrapassaste o limite/);
+  assert.equal(read('2026-06-12')[0]?.amount,undefined,'A dispensa do primeiro nível mantém-se se voltar a esse nível');
+  assert.deepEqual(read('2026-07-01'),[]);
+  const preferences=D.noticePreferences(d);
+  D.saveNoticePreferences(d,{...preferences,enabled:{...preferences.enabled,budgets:false}});
+  assert.deepEqual(read('2026-06-11'),[]);
+});

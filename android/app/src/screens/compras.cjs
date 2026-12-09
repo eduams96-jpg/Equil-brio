@@ -109,7 +109,7 @@ function item(ctx, view = {}) {
     + '<form id="shop-item-form" data-shopping-id="' + e(s.id) + '">' + offer
     + field('location', 'Guardar em', 'maxlength="80" list="shop-places" autocomplete="off"')
     + '<datalist id="shop-places">' + PLACES.map(p => '<option>' + p + '</option>').join('') + '</datalist>'
-    + field('expiry', 'Validade (opcional)', 'type="date"')
+
     + '<label>Nota<textarea name="note" maxlength="500" rows="3">' + e(form.note) + '</textarea></label>'
     + '<button type="button" class="primary full" id="shop-item-save">Guardar</button>'
     + '<button type="button" class="full" id="shop-item-remove">Retirar da lista</button></form>';
@@ -132,7 +132,7 @@ function isDirty(initial, current) {
 function initial(s, q) {
   return {
     packages: q ? String(q.packages) : '', price: q ? String(q.unitPrice).replace('.', ',') : '',
-    location: s.location || '', expiry: s.expiry || '', note: s.note || '',
+    location: s.location || '', note: s.note || '',
   };
 }
 
@@ -181,7 +181,7 @@ function updateValues(form, hasOffer, defaults) {
     if (!Number.isSafeInteger(packages) || packages < 1 || !Number.isFinite(price) || price <= 0 || String(form.packages).trim() === '') throw Error('Confirma embalagens (inteiro ≥ 1) e preço positivo.');
     out.purchaseOverride = defaults && packages === defaults.packages && price === defaults.price ? null : { packages, price };
   }
-  return Object.assign(out, { location: String(form.location || '').trim(), expiry: String(form.expiry || '').trim(), note: String(form.note || '').trim() });
+  return Object.assign(out, { location: String(form.location || '').trim(), note: String(form.note || '').trim() });
 }
 
 module.exports = { view, render, item, add, initial, offerDefaults, isDirty, pricing, setDone, queueValues, addValues, updateValues, NO_FILTERS };

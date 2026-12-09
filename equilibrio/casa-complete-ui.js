@@ -33,11 +33,22 @@
   function packagingForm(id){const lot=state().stock.find(l=>l.id===id),n=L.remaining(state(),lot),p=lot.packaging;
     form('Embalagens do lote',`<p>Disponível: ${qty(n)} ${esc(lot.unit)}.</p>`+field('Conteúdo de uma embalagem ('+esc(lot.unit)+')','packSize',p?.size||1,'number','required min="0.001" step="0.001"')+field('Número de embalagens fechadas','packClosed',p?.closed||0,'number','required min="0" step="1"'),v=>commit(()=>E.packaging(data,id,Number(v.get('packSize')),Number(v.get('packClosed'))),'Embalagens atualizadas.'),'Ex.: pack com seis garrafas de 1,5 L: conteúdo 1,5 L e seis fechadas. O restante stock é quantidade aberta. A quantidade total não é alterada.');
   }
-  function enhanceStock(){document.querySelectorAll('[data-lot-edit]').forEach(b=>{
-    const lot=state().stock.find(l=>l.id===b.dataset.lotEdit);if($('[data-pack-config]',b.parentElement))return;
-    button('Embalagens',()=>packagingForm(lot.id),b.parentElement,'data-pack-config');
-    if(lot.packaging){const n=L.remaining(state(),lot),p=document.createElement('p');p.textContent=`${lot.packaging.closed} fechadas × ${qty(lot.packaging.size)} ${lot.unit} · ${qty(n-lot.packaging.closed*lot.packaging.size)} ${lot.unit} abertos`;b.closest('article').append(p);const open=button('Abrir embalagem',()=>commit(()=>E.openPackage(data,lot.id),'Embalagem aberta.'),b.parentElement,'data-pack-open');open.disabled=!lot.packaging.closed;}
-  });}
+  function enhanceStock(host,stock){
+    const s=state();
+    const byId=stock||new Map(s.stock.map(lot=>[lot.id,lot]));
+    for(const row of host.querySelectorAll('[data-stock-lot]')){
+      const lot=byId.get(row.dataset.stockLot),actions=$('.pantry-lot-actions .casa-actions',row);
+      if(!lot||!actions||$('[data-pack-config]',actions))continue;
+      button('Embalagens',()=>packagingForm(lot.id),actions,'data-pack-config');
+      if(!lot.packaging)continue;
+      const {closed,size}=lot.packaging,remaining=L.remaining(s,lot);
+      const note=document.createElement('small');
+      note.textContent=`${closed} fechadas × ${qty(size)} ${lot.unit} · ${qty(remaining-closed*size)} ${lot.unit} abertos`;
+      row.firstElementChild.append(note);
+      const open=button('Abrir embalagem',()=>commit(()=>E.openPackage(data,lot.id),'Embalagem aberta.'),actions,'data-pack-open');
+      open.disabled=!closed;
+    }
+  }
 
   function discountForm(id){const p=state().purchases.find(p=>p.id===id),gross=p.items.reduce((n,i)=>n+Finance.cents(i.total),0)/100;
     form('Desconto do talão',`<p>Total antes do desconto: ${eur(gross)}.</p>`+field('Desconto total (€)','receiptDiscount',p.discount||0,'number',`required min="0" max="${gross}" step="0.01"`),v=>commit(()=>C.correctPurchase(data,id,p.items.map(i=>i.catalogId?i.price:i.total),Number(v.get('receiptDiscount'))),'Desconto e pagamento atualizados.'),'Usa para um desconto aplicado no talão original. Se a loja devolveu dinheiro mais tarde, usa Reembolso. Um desconto de 100% elimina o débito associado.');
@@ -57,8 +68,8 @@
   }
 
   function weekForm(){const start=$('#casaWeek')?.value||Finance.today();form('Sugerir refeições da semana',field('Primeiro dia','weekStart',start,'date','required')+field('Porções por refeição','weekServings',2,'number','required min="1" max="1000" step="1"'),v=>{weekPreview(v.get('weekStart'),Number(v.get('weekServings')));return false;},'Preenche apenas almoços e jantares vazios, a partir de hoje. Mantém o que já planeaste.','Ver sugestão');}
-  function weekPreview(start,servings){const preview=E.weekly(data,start,servings);form('Conferir semana sugerida',`<ul>${preview.rows.map(p=>`<li>${esc(p.date)} · ${esc(CasaLife.mealLabel(p.meal))} · ${esc(state().recipes.find(r=>r.id===p.recipeId).name)}</li>`).join('')||'<li>Não há lugares livres neste período.</li>'}</ul><h3>Ingredientes em falta para a semana</h3><ul>${preview.needs.map(n=>{const p=state().catalog.find(p=>p.id===n.catalogId);return `<li>${esc(p.name)} · ${qty(n.qty)} ${esc(p.unit)}</li>`;}).join('')||'<li>O stock válido e os pendentes cobrem a semana.</li>'}</ul>`,()=>commit(()=>E.applyWeek(data,start,servings,JSON.stringify(preview)),'Semana planeada. Usa “Ingredientes da semana à lista” para preparar as compras.'),'A sugestão alterna receitas e considera stock, validade e abertos. Podes editar ou trocar cada refeição depois. Não compra nem consome automaticamente.','Guardar plano');}
-  function enhanceMeals(){const host=$('#casaMeals .section-head .casa-actions');if(host&&!$('#casaSuggestWeek')){const b=button('Sugerir semana',weekForm,host);b.id='casaSuggestWeek';}}
+  function weekPreview(start,servings){const preview=E.weekly(data,start,servings);form('Conferir semana sugerida',`<ul>${preview.rows.map(p=>`<li>${esc(p.date)} · ${esc(CasaLife.mealLabel(p.meal))} · ${esc(state().recipes.find(r=>r.id===p.recipeId).name)}</li>`).join('')||'<li>Não há lugares livres neste período.</li>'}</ul><h3>Ingredientes em falta para a semana</h3><ul>${preview.needs.map(n=>{const p=state().catalog.find(p=>p.id===n.catalogId);return `<li>${esc(p.name)} · ${qty(n.qty)} ${esc(p.unit)}</li>`;}).join('')||'<li>O stock e os pendentes cobrem a semana.</li>'}</ul>`,()=>commit(()=>E.applyWeek(data,start,servings,JSON.stringify(preview)),'Semana planeada. Usa “Ingredientes da semana à lista” para preparar as compras.'),'A sugestão alterna receitas e considera o stock e as embalagens abertas. Podes editar ou trocar cada refeição depois. Não compra nem consome automaticamente.','Guardar plano');}
+  function enhanceMeals(){const host=$('#casaMeals .meal-week-tools > div');if(host&&!$('#casaSuggestWeek')){const b=button('Sugerir semana',weekForm,host);b.id='casaSuggestWeek';}}
 
   function forecastForm(){
     const rows=E.forecasts(data),eligible=rows.some(r=>r.confidence==='moderada'&&r.qty>0);
@@ -79,7 +90,8 @@
     // Remover também qualquer host legado criado por versões anteriores.
     $('#casaDashboardStrip')?.remove();
   }
-  function render(target){if(!target||target==='casaProducts'){enhanceProducts();compactProductActions();}if(!target||target==='casaStock')enhanceStock();if(!target||target==='casaMeals')enhanceMeals();const stock=$('#casaStock .section-head .casa-actions');if(stock&&!$('#casaForecast')){const b=button('Prever reposição',forecastForm,stock);b.id='casaForecast';}dashboard();}
-  window.CasaCompleteUI=Object.freeze({render,enhanceProducts,compactProductActions,enhanceMeals,enhancePurchase,editListForm,packagingForm,returnForm,weekForm,forecastForm});
+  function render(target){if(!target||target==='casaProducts'){enhanceProducts();compactProductActions();}if(!target||target==='casaMeals')enhanceMeals();const stock=$('#casaStock .section-head .casa-actions');if(stock&&!$('#casaForecast')){const b=button('Prever reposição',forecastForm,stock);b.id='casaForecast';}dashboard();}
+  window.CasaCompleteUI=Object.freeze({render,enhanceProducts,compactProductActions,enhanceStock,enhanceMeals,enhancePurchase,editListForm,packagingForm,returnForm,weekForm,forecastForm});
+  enhanceStock(document);
   render();
 })();

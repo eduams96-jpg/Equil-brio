@@ -32,7 +32,7 @@ body.equilibrio-studio #appTopbar{column-gap:18px!important;row-gap:10px!importa
 /* @order 7817 */
 body.equilibrio-studio #appTopbar .top-primary-nav{gap:6px!important}
 /* @order 7818 */
-body.equilibrio-studio #appTopbar .top-primary-nav>button{font-size:13px!important;line-height:1.45!important;font-weight:600!important;min-height:40px!important;border-radius:10px!important}
+body.equilibrio-studio #appTopbar .top-primary-nav .top-nav-link{font-size:13px!important;line-height:1.45!important;font-weight:600!important;min-height:40px!important;border-radius:10px!important}
 /* @order 7823 */
 body.equilibrio-studio .desk-inspector-heading>span{text-transform:uppercase;font-size:11px!important;letter-spacing:.3px}
 /* @order 7832 */

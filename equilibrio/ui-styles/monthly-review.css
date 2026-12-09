@@ -1,0 +1,305 @@
+/* @order 101010 */
+body[data-current-view="weeklyHub"] #weeklyHub.monthly-review.active { display: grid !important; grid-template-columns: minmax(0,1fr); gap: 18px; }
+/* @order 101011 */
+.monthly-review-masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  padding: 6px 0 15px;
+  border-bottom: 1px solid var(--line);
+}
+/* @order 101012 */
+.monthly-review-masthead :is(h2,p) { margin: 0; }
+/* @order 101013 */
+.monthly-review-masthead p { color: var(--muted); font-size: 13px; font-weight: 650; }
+/* @order 101014 */
+.monthly-review-masthead h2 { font-size: clamp(29px, 3vw, 44px); font-weight: 750; line-height: 1.08; letter-spacing: -.04em; }
+/* @order 101015 */
+.monthly-review-period .u-split-period { margin: 0; }
+/* @order 101016 */
+.monthly-review :is(.monthly-review-hero,.monthly-review-workflow,.monthly-review-comparison-grid) { display: grid; gap: 18px; min-width: 0; }
+/* @order 101017 */
+.monthly-review-hero { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+/* @order 101018 */
+.monthly-review :is(.monthly-review-sheet,.monthly-review-progress) {
+  min-width: 0;
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--paper);
+  box-shadow: 0 4px 14px rgb(15 45 39 / 4%);
+}
+/* @order 101019 */
+.monthly-review-balance {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: 23px 26px;
+  border: 1px solid #214b40;
+  border-radius: 17px;
+  background: radial-gradient(ellipse at top right, #205b4a, transparent 68%), #12382f;
+  color: #f2fbf7;
+}
+/* @order 101020 */
+.monthly-review-balance :is(h3,p,dl,dd) { margin: 0; }
+/* @order 101021 */
+.monthly-review-balance :is(h3,p,dt) { color: #bfe0d4; font-size: 13px; font-weight: 550; }
+/* @order 101022 */
+.monthly-review-balance > strong {
+  margin: 3px 0 5px;
+  color: inherit !important;
+  font-size: clamp(32px, 4vw, 52px);
+  font-weight: 730;
+  line-height: 1;
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
+}
+/* @order 101023 */
+.monthly-review-balance dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 20px; padding-top: 15px; border-top: 1px solid #508574; }
+/* @order 101024 */
+.monthly-review-balance dt { display: flex; align-items: center; gap: 6px; }
+/* @order 101025 */
+.monthly-review-balance dd { color: inherit !important; font-size: clamp(15px,2vw,20px); font-weight: 700; overflow-wrap: anywhere; }
+/* @order 101026 */
+.monthly-review :is(h3,.monthly-review-section-head p,.monthly-review-close p,.monthly-review-close ul) { margin: 0; }
+/* @order 101027 */
+.monthly-review :is(.monthly-review-section-head p,.monthly-review-close p,.monthly-review-close ul) { color: var(--muted); font-size: 13px; line-height: 1.5; }
+/* @order 101028 */
+.monthly-review :is(.monthly-review-section-head,.monthly-review-progress header) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* @order 101029 */
+.monthly-review :is(.monthly-review-section-head,.monthly-review-progress,.monthly-review-close) h3 { font-size: 18px; line-height: 1.25; font-weight: 720; letter-spacing: -.02em; }
+/* @order 101030 */
+.monthly-review :is(.monthly-review-status,.monthly-review-count) { border-radius: 999px; padding: 4px 10px; color: var(--ink); background: var(--surface-soft); font-size: 12px; font-weight: 650; white-space: nowrap; }
+/* @order 101031 */
+.monthly-review :is(.monthly-review-status.is-ready,.monthly-review-check.is-done) { color: var(--ink); background: color-mix(in srgb,var(--green) 17%,var(--paper)); }
+/* @order 101032 */
+.monthly-review-progress ul { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 18px 0; padding: 0; list-style: none; }
+/* @order 101033 */
+.monthly-review-progress li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+/* @order 101034 */
+.monthly-review-progress li div { display: grid; gap: 2px; min-width: 0; font-size: 12px; line-height: 1.25; }
+/* @order 101035 */
+.monthly-review-progress li div span { color: var(--muted); }
+/* @order 101036 */
+.monthly-review :is(.monthly-review-check,.monthly-review-account-icon,.monthly-review-follow-up-icon) { display: grid; flex: 0 0 auto; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--surface-soft); color: var(--muted); }
+/* @order 101037 */
+.monthly-review :is(.monthly-review-check,.monthly-review-account-icon,.monthly-review-follow-up-icon,.monthly-review-balance dt) svg { width: 16px; height: 16px; }
+/* @order 101038 */
+.monthly-review-progress > button { width: fit-content; }
+/* @order 101039 */
+#weeklyHub #reviewWorkflow.monthly-review-workflow { grid-template-columns: minmax(0,1.55fr) minmax(285px,1fr); align-items: start; margin: 0 !important; padding: 0 !important; }
+/* @order 101040 */
+.monthly-review-categories { grid-column: 1/-1; }
+/* @order 101041 */
+.monthly-review-account-list { margin-top: 9px; }
+/* @order 101042 */
+#weeklyHub .monthly-review-sheet .rv-account {
+  display: grid;
+  grid-template-columns: minmax(0,1.05fr) minmax(95px,.65fr) minmax(0,1.35fr);
+  align-items: center;
+  gap: 13px;
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+/* @order 101043 */
+.monthly-review-account-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+/* @order 101044 */
+.monthly-review-account-name h4 { margin: 0 0 3px; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+/* @order 101045 */
+.monthly-review-calculated { display: grid; justify-items: start; gap: 3px; }
+/* @order 101046 */
+.monthly-review :is(.monthly-review-calculated span,.monthly-review-recorded) { margin: 0; color: var(--muted); font-size: 12px; }
+/* @order 101047 */
+.monthly-review .monthly-review-calculated strong { font-size: 15px; overflow-wrap: anywhere; }
+/* @order 101048 */
+.monthly-review .monthly-review-pending-list { margin: 9px 0 0; padding: 0; list-style: none; }
+/* @order 101049 */
+.monthly-review-pending-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+/* @order 101050 */
+.monthly-review-pending-list li div { display: grid; min-width: 0; gap: 2px; overflow-wrap: anywhere; font-size: 13px; }
+/* @order 101051 */
+.monthly-review-pending-list small { color: var(--muted); font-size: 12px; }
+/* @order 101052 */
+.monthly-review-pending-list button { flex-shrink: 0; }
+/* @order 101053 */
+.monthly-review :is(.monthly-review-category,.monthly-review-empty) { font-size: 13px; }
+/* @order 101054 */
+.monthly-review-category { display: grid; grid-template-columns: minmax(0,1fr) auto; width: 100%; gap: 6px 9px; padding: 9px 0; border: 0; background: transparent; color: var(--ink); text-align: start; }
+/* @order 101055 */
+.monthly-review-category i, .monthly-review-category i::before { display: block; border-radius: 99px; height: 5px; }
+/* @order 101056 */
+.monthly-review-category i { grid-column: 1/-1; background: var(--surface-soft); }
+/* @order 101057 */
+.monthly-review-category i::before { content: ''; width: var(--share); background: var(--blue); }
+/* @order 101058 */
+.monthly-review-category:hover span { text-decoration: underline; }
+/* @order 101059 */
+.monthly-review-empty { display: flex; gap: 7px; align-items: center; margin: 12px 0 0; color: var(--muted); }
+
+/* @order 101100 */
+#weeklyHub .monthly-review-follow-up { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; min-width: 0; margin: 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb,var(--blue) 8%,var(--paper)); box-shadow: none; }
+/* @order 101101 */
+.monthly-review-follow-up h3 { font-size: 14px; }
+/* @order 101102 */
+.monthly-review-follow-up p { color: var(--muted); font-size: 13px; }
+/* @order 101103 */
+.monthly-review-comparison-grid { grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); align-items: start; }
+/* @order 101104 */
+.monthly-review-period-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-top: 13px; }
+/* @order 101105 */
+.monthly-review-period-grid article { min-width: 0; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; }
+/* @order 101106 */
+.monthly-review-period-grid article.is-current { border-color: color-mix(in srgb,var(--blue) 46%,var(--line)); background: color-mix(in srgb,var(--blue) 10%,var(--paper)); }
+/* @order 101107 */
+.monthly-review-period-grid article > div > span { color: var(--muted); font-size: 12px; }
+/* @order 101108 */
+.monthly-review-period-grid h4 { margin: 0 0 10px; font-size: 17px; font-weight: 720; }
+/* @order 101109 */
+.monthly-review-period-grid dl { display: grid; gap: 6px; margin: 0; font-size: 13px; }
+/* @order 101110 */
+.monthly-review-period-grid dl div { display: flex; justify-content: space-between; align-items: start; gap: 8px 12px; }
+/* @order 101111 */
+.monthly-review-period-grid dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+/* @order 101112 */
+.monthly-review-period-grid dl div:last-child { margin-top: 3px; padding-top: 7px; border-top: 1px solid var(--line); }
+/* @order 101113 */
+.monthly-review-close { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+/* @order 101114 */
+.monthly-review-close ul { padding-left: 19px; }
+/* @order 101115 */
+.monthly-review-close-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* @order 101116 */
+@media (max-width: 1140px) {
+  #weeklyHub .monthly-review-sheet .rv-account { grid-template-columns: minmax(0,1fr) auto; }
+  #weeklyHub .monthly-review-sheet .rv-account form { grid-column: 1/-1; }
+  .monthly-review .monthly-review-progress li { align-items: start; }
+}
+/* @order 101117 */
+@media (max-width: 880px) {
+  .monthly-review :is(.monthly-review-hero,.monthly-review-comparison-grid), #weeklyHub #reviewWorkflow.monthly-review-workflow { grid-template-columns: minmax(0,1fr); }
+}
+/* @order 101118 */
+@media (max-width: 650px) {
+  body[data-current-view="weeklyHub"] #weeklyHub.monthly-review.active { gap: 12px; }
+  .monthly-review-masthead { display: grid; grid-template-columns: minmax(0,1fr); }
+  #weeklyHub .monthly-review-period .u-split-period { display: grid !important; grid-template-columns: 32px minmax(0,.85fr) minmax(0,1.1fr) 32px; width: min(100%,310px); }
+  #weeklyHub .monthly-review-period :is(label,select) { min-width: 0; }
+  .monthly-review :is(.monthly-review-hero,.monthly-review-workflow,.monthly-review-comparison-grid) { gap: 12px; }
+  .monthly-review :is(.monthly-review-sheet,.monthly-review-progress,.monthly-review-balance) { padding: 15px; }
+  .monthly-review-period-grid { grid-template-columns: minmax(0,1fr); }
+  #weeklyHub .monthly-review-follow-up { grid-template-columns: auto minmax(0,1fr); }
+  .monthly-review-follow-up button { grid-column: 2; justify-self: start; }
+}
+/* @order 101119 */
+@media (max-width: 405px) {
+  .monthly-review-progress li { flex-direction: column; }
+}
+/* @order 101120 */
+#weeklyHub .monthly-review-masthead h2:focus { outline: none !important; }
+/* @order 101121 */
+.monthly-review-period-grid h4::first-letter { text-transform: uppercase; }
+/* @order 101122 */
+#weeklyHub #unifiedReviewCategories { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 28px; }
+/* @order 101123 */
+@media (max-width: 650px) {
+  #weeklyHub #unifiedReviewCategories { grid-template-columns: minmax(0,1fr); }
+}
+/* @order 101124 */
+#weeklyHub #reviewWorkflow .u-review-pending { grid-column: auto; }
+/* @order 101125 */
+#weeklyHub .monthly-review-progress { display: flex; flex-direction: column; justify-content: space-between; }
+/* @order 101126 */
+body[data-theme="dark"] #weeklyHub :is(.rv-pill.is-ok,#analysisComparisons .ex-analysis-row > strong.positive) { color: #9de4cc !important; background: #1d3730; }
+/* @order 101127 */
+body[data-theme="dark"] #weeklyHub :is(.rv-pill.is-bad,#analysisComparisons .ex-analysis-row > strong.negative) { color: #ffadb7 !important; background: #3d252c; }
+/* @order 101128 */
+body[data-theme="dark"] #weeklyHub .rv-pill.is-wait { color: #f5ce88; background: #372c20; }
+/* @order 101129 */
+.monthly-review-balance .monthly-review-adjustments { display: flex; grid-column: 1/-1; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding-top: 10px; border-top: 1px solid #508574; }
+/* @order 101130 */
+.monthly-review-account-close { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+/* @order 101131 */
+.monthly-review-account-close p { flex: 1 1 180px; margin: 0; color: var(--muted); font-size: 13px; }
+/* @order 101132 */
+#modal .review-adjustment-preview { display: grid; gap: 8px; margin: 2px 0 12px; padding: 0; list-style: none; }
+/* @order 101133 */
+#modal .review-adjustment-preview li { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 3px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); overflow-wrap: anywhere; }
+/* @order 101134 */
+#modal .review-adjustment-preview span { grid-column: 1; color: var(--muted); font-size: 13px; }
+/* @order 101135 */
+#modal .review-adjustment-preview .amount { grid-area: 1 / 2 / span 2; }
+/* @order 102775 */
+body.equilibrio-studio #dashboard .summary-period-control>:is(#summaryPrevMonth,#summaryNextMonth).summary-month-arrow,
+body.equilibrio-studio #weeklyHub .monthly-review-period .period-arrow.secondary {
+  display:inline-grid !important; place-items:center; min-width:35px !important; min-height:36px !important;
+  padding:0 !important; border:1px solid var(--line) !important; border-radius:9px !important;
+  background:var(--surface-soft) !important; color:var(--ink) !important;
+}
+/* @order 102776 */
+body.equilibrio-studio #dashboard :is(#summaryPrevMonth,#summaryNextMonth).summary-month-arrow::before { content:none !important; }
+/* @order 102777 */
+:is(#dashboard .summary-month-arrow,#weeklyHub .monthly-review-period .period-arrow) svg { width:17px; height:17px; }
+/* @order 102778 */
+body.equilibrio-studio :is(#dashboard .summary-period-control>.summary-month-arrow,#weeklyHub .monthly-review-period .period-arrow.secondary):hover:not(:disabled) {
+  border-color:var(--accent,var(--blue)) !important; color:var(--accent,var(--blue)) !important;
+}
+/* @order 102779 */
+.monthly-review .monthly-review-balance.has-deficit {
+  background:radial-gradient(ellipse at top right,#65303e,transparent 71%),#38252b;
+  border-color:#79505d;
+}
+/* @order 102780 */
+.monthly-review .monthly-review-balance.has-deficit :is(h3,p,dt) { color:#f0d7dc; }
+/* @order 102781 */
+.monthly-review .monthly-review-balance .review-income :is(dt,dd) { color:#adf0cc !important; }
+/* @order 102782 */
+.monthly-review .monthly-review-balance .review-expense :is(dt,dd) { color:#ffd0d0 !important; }
+/* @order 102783 */
+.monthly-review .monthly-review-periods .review-income dd { color:color-mix(in srgb,var(--green) 75%,var(--ink)); }
+/* @order 102784 */
+.monthly-review .monthly-review-periods .review-expense dd,
+.monthly-review .monthly-review-calculated .review-expense { color:color-mix(in srgb,var(--red) 75%,var(--ink)); }
+/* @order 102785 */
+.monthly-review .monthly-review-category i::before { background:var(--category-color,var(--blue)); }
+/* @order 102786 */
+.monthly-review .monthly-review-category strong { color:color-mix(in srgb,var(--category-color,var(--blue)) 52%,var(--ink)); }
+/* @order 102787 */
+.monthly-review .rv-account.is-confirmed .monthly-review-account-icon { color:var(--green); background:color-mix(in srgb,var(--green) 13%,var(--paper)); }
+/* @order 102788 */
+.monthly-review .rv-account.has-difference .monthly-review-account-icon { color:var(--red); background:color-mix(in srgb,var(--red) 13%,var(--paper)); }
+
+/* @order 103000 */
+body.equilibrio-studio :is(#dashboard .summary-period-control>.summary-month-arrow,#weeklyHub .monthly-review-period .period-arrow.secondary,#casaAnalytics .casa-analysis-period .period-arrow.secondary) {
+  display:inline-grid!important; place-items:center; flex:0 0 36px; width:36px!important; min-width:36px!important; min-height:36px!important; height:36px!important; padding:0!important;
+  border:1px solid color-mix(in srgb,var(--blue) 38%,var(--line))!important; background:color-mix(in srgb,var(--blue) 12%,var(--paper))!important;
+  color:var(--ink)!important; border-radius:10px!important;
+}
+/* @order 103001 */
+body.equilibrio-studio #dashboard :is(#summaryPrevMonth,#summaryNextMonth).summary-month-arrow::before { content:none!important; }
+/* @order 103002 */
+:is(.summary-month-arrow,.period-arrow) .interface-icon { width:21px!important; height:21px!important; stroke-width:2; }
+/* @order 103200 */
+body.equilibrio-studio #dashboard .summary-period-control > :is(#summaryPrevMonth,#summaryNextMonth).summary-month-arrow {
+  width:26px!important;min-width:26px!important;height:26px!important;min-height:26px!important;flex:0 0 26px;
+  align-self:end!important;margin:0 0 5px!important;border-radius:7px!important;
+}
+/* @order 103201 */
+#dashboard .summary-period-control > .summary-month-arrow .interface-icon { width:12px!important;height:12px!important;stroke-width:1.75; }
+/* @order 103010 */
+#weeklyHub .monthly-review-period-grid .review-income { --review-tone:var(--green); }
+/* @order 103011 */
+#weeklyHub .monthly-review-period-grid .review-expense { --review-tone:var(--red); }
+/* @order 103012 */
+#weeklyHub .monthly-review-period-grid dl div { border-inline-start:2px solid color-mix(in srgb,var(--review-tone,var(--blue)) 48%,var(--line)); padding-inline-start:7px; }
+/* @order 103013 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics article { background:color-mix(in srgb,var(--review-tone,var(--blue)) 9%,var(--paper))!important; border-block-start:2px solid color-mix(in srgb,var(--review-tone,var(--blue)) 58%,var(--line))!important; }
+/* @order 103014 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics article:nth-child(2) { --review-tone:var(--red); }
+/* @order 103015 */
+#weeklyHub .monthly-review-comparison-grid #analysisComparisons .ex-metrics article:nth-child(3) { --review-tone:var(--green); }

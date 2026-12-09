@@ -68,6 +68,16 @@ test('Casa com valores ocultos não mostra montantes (e mostra-os quando visíve
   assert.doesNotMatch(casa.render(realCtx(ledger, true), { tab: 'produto', id }), AMOUNT);
 });
 
+test('Casa ordena os multipacks pela quantidade física, mesmo que o stock seja contado em unidades', () => {
+  const ledger = empty(), { Casa } = H;
+  const a = Casa.saveStore(ledger, { name: 'Loja A' }), b = Casa.saveStore(ledger, { name: 'Loja B' });
+  const id = Casa.saveProduct(ledger, { name: 'Água', unit: 'un' });
+  Casa.setOffer(ledger, id, a, { price: 1.39, packageQty: 1, packageSpec: '6 × 250 ml' });
+  Casa.setOffer(ledger, id, b, { price: 1.8, packageQty: 1, packageSpec: '6 × 500 ml' });
+  const prod = casa.render(realCtx(ledger), { tab: 'produto', id });
+  assert.match(prod, /Loja B[\s\S]*0,60\s*€\/L[\s\S]*Loja A[\s\S]*0,93\s*€\/L/);
+});
+
 test('Formulários de produto, lote e consumo têm os ids e names usados pelos manipuladores', () => {
   const c = realCtx(demo());
   const base = { id: 'h1', mode: 'create', seed: 's', changedOn: '2026-11-05' };
@@ -77,7 +87,7 @@ test('Formulários de produto, lote e consumo têm os ids e names usados pelos m
   for (const s of ['id="house-form"', 'id="save-house"', 'id="ask-discard-house"', 'id="house-status"', 'name="name"', 'name="unit"', 'name="offer-0-storeName"', 'data-remove-offer="0"', 'id="add-offer"', 'Produto e preços']) assert.ok(html.includes(s), s);
   const lot = { ...base, command: 'house.lot', catalogId: 'p', qty: '1', location: 'Despensa', expiry: '', opened: false };
   html = casa.form(c, { form: lot, record: rec(lot) });
-  for (const s of ['name="qty"', 'name="location"', 'id="stock-places"', 'name="expiry"', 'Lote de stock']) assert.ok(html.includes(s), s);
+  for (const s of ['name="qty"', 'name="location"', 'id="stock-places"', 'Lote de stock']) assert.ok(html.includes(s), s);
   const consume = { ...base, command: 'house.consume', qty: '', type: 'consume', note: '' };
   html = casa.form(c, { form: consume, record: rec(consume) });
   for (const s of ['name="type"', 'name="note"', 'Registar consumo']) assert.ok(html.includes(s), s);

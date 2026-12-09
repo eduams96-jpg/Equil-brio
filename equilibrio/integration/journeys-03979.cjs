@@ -25,6 +25,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   });
   const before=await page.evaluate(()=>JSON.stringify(data));const monthBefore=await page.evaluate(()=>month);
   const search=async(query,kind)=>{
+   if(!await page.locator('#inlineGlobalQuery').isVisible())await page.locator('#topNavigationToggle').click();
    await page.locator('#inlineGlobalQuery').fill(query);
    const results=page.locator('#inlineGlobalResults .search-result').filter({hasText:kind});await results.first().waitFor({state:'visible',timeout:5000});assert.ok(await results.count(),kind+' missing');await results.first().click();
   };

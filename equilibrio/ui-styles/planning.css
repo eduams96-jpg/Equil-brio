@@ -3979,6 +3979,171 @@ body[data-current-view="weeklyHub"] .review30-hero-action button.secondary:focus
 #planner .planner-agenda-head .eyebrow {display:none!important;}
 /* @order 6044 */
 #planner .planner-agenda-head h2 {font-size:26px!important;}
+/* @order 102560 */
+body.equilibrio-studio #mainContent #planner.view.active { gap: 10px !important; }
+/* @order 102561 */
+body.equilibrio-studio #mainContent #planner > .planner-agenda-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap;
+  gap: 8px 14px !important;
+  margin: 0 !important;
+  padding: 11px 14px !important;
+  border: 1px solid color-mix(in srgb,var(--accent,var(--blue)) 26%,var(--line)) !important;
+  border-radius: 14px;
+  background: linear-gradient(110deg,color-mix(in srgb,var(--accent,var(--blue)) 9%,var(--paper)),var(--paper) 69%) !important;
+}
+/* @order 102562 */
+body.equilibrio-studio #mainContent #planner .agenda-page-title { display: flex !important; gap: 10px; align-items: center; }
+/* @order 102563 */
+body.equilibrio-studio #mainContent #planner .agenda-primary-actions { display: flex !important; flex-wrap: wrap; align-items: center; gap: 7px; }
+/* @order 102564 */
+#planner .agenda-create-menu { position: relative; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+/* @order 102565 */
+#planner .agenda-create-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  list-style: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+/* @order 102566 */
+#planner .agenda-create-menu[open] > summary { border-color: var(--blue); }
+/* @order 102567 */
+#planner .agenda-create-menu > div {
+  position: absolute;
+  z-index: 20;
+  inset: calc(100% + 6px) 0 auto auto;
+  width: max-content;
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 18%);
+}
+/* @order 102568 */
+#planner .agenda-create-menu:not([open]) > div,
+#planner .ag-chips[hidden] { display: none !important; }
+/* @order 102569 */
+#planner :is(.agenda-create-menu,#agendaSummary,.ag-seg,.ag-return) .interface-icon { width: 15px; height: 15px; flex: 0 0 15px; vertical-align: middle; }
+/* @order 102570 */
+#planner .agenda-priorities { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+/* @order 102571 */
+body.equilibrio-studio #mainContent #planner .agenda-priority.secondary {
+  display: grid !important;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 58px !important;
+  padding: 8px 10px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 12px !important;
+  background: var(--paper) !important;
+  text-align: start;
+}
+/* @order 102572 */
+body.equilibrio-studio #mainContent #planner .agenda-priority.secondary:is(:hover,[aria-pressed="true"]) {
+  border-color: color-mix(in srgb,var(--accent,var(--blue)) 45%,var(--line)) !important;
+  background: color-mix(in srgb,var(--accent,var(--blue)) 9%,var(--paper)) !important;
+}
+/* @order 102573 */
+#planner .agenda-priority-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb,var(--accent,var(--blue)) 32%,var(--line));
+  background: color-mix(in srgb,var(--accent,var(--blue)) 13%,var(--paper));
+  color: color-mix(in srgb,var(--accent,var(--blue)) 64%,var(--ink));
+}
+/* @order 102574 */
+#planner .agenda-priority.is-late.has-items .agenda-priority-icon { border-color: color-mix(in srgb,var(--red) 40%,var(--line)); background: color-mix(in srgb,var(--red) 11%,var(--paper)); color: color-mix(in srgb,var(--red) 66%,var(--ink)); }
+/* @order 102575 */
+#planner .agenda-priority-icon .interface-icon { width: 18px; height: 18px; }
+/* @order 102576 */
+#planner :is(.agenda-priority-main,.agenda-priority-meta) { display: grid; gap: 2px; min-width: 0; }
+/* @order 102577 */
+#planner .agenda-priority-main strong { font-size: 14px; }
+/* @order 102578 */
+#planner .agenda-priority-meta { text-align: end; font-variant-numeric: tabular-nums; }
+/* @order 102579 */
+#planner .agenda-priority-meta strong { font-size: 19px; line-height: 1; }
+/* @order 102580 */
+#planner .agenda-priority small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: 500; font-size: 11px; }
+/* @order 102581 */
+body.equilibrio-studio #mainContent #planner #agendaSummary {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+}
+/* @order 102582 */
+#planner #agendaSummary > .approved-planning-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin: 7px 0 0; }
+/* @order 102583 */
+body.equilibrio-studio #mainContent #planner #plannerAgendaFilters { padding: 7px 9px; gap: 6px 10px; margin: 0 !important; border-radius: 12px; }
+/* @order 102584 */
+#planner #plannerAgendaFilters :is(.ag-seg,.ag-return) button:has(.interface-icon),
+#planner #plannerAgendaFilters .ag-return { display: inline-flex; align-items: center; gap: 4px; }
+/* @order 102585 */
+#planner .agenda-horizon-title { margin: 3px 0 10px !important; font-size: 16px !important; }
+/* @order 102586 */
+#planner .ex-agenda-list > section > h4 > small { margin-inline-start: 5px; font-size: 11px; color: var(--muted); font-weight: 500; }
+/* @order 102587 */
+@media (max-width: 760px) {
+  body.equilibrio-studio #mainContent #planner > .planner-agenda-head { align-items: flex-start !important; flex-direction: row !important; padding: 8px 10px !important; }
+  body.equilibrio-studio #mainContent #planner .agenda-primary-actions { width: auto !important; }
+  body.equilibrio-studio #mainContent #planner .planner-agenda-head #addTransaction3 { width: auto !important; padding-inline: 8px !important; }
+  #planner .agenda-priorities { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  body.equilibrio-studio #mainContent #planner .agenda-priority.secondary { min-height: 49px !important; padding: 5px 8px !important; }
+  #planner #agendaSummary > .approved-planning-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #planner .ag-month-label { min-width: 0; font-size: 13px; }
+  #planner :is(.ag-seg,.ag-chips) button { min-height: 32px !important; padding-inline: 6px !important; }
+  #planner[data-agenda-view="list"] .planner-commitments-panel { padding: 8px !important; }
+}
+/* @order 102588 */
+body.equilibrio-studio #mainContent #planner > :is(.planner-agenda-head,#agendaPriorities,#plannerAgendaFilters) { margin-bottom: 8px !important; }
+/* @order 102589 */
+#planner[data-agenda-scope="priority"] .planner-agenda-grid { grid-template-columns: minmax(0,1fr) !important; }
+/* @order 102590 */
+body.equilibrio-studio #mainContent #planner[data-agenda-scope="priority"] .planner-agenda-sidebar { display: none !important; }
+/* @order 102591 */
+body.equilibrio-studio #mainContent #planner .planner-agenda-sidebar > #agendaRows { min-height: 0 !important; }
+/* @order 102592 */
+#planner .agenda31-movement b { white-space: normal !important; overflow-wrap: anywhere; }
+/* @order 102593 */
+body.equilibrio-studio #mainContent #planner .ex-agenda-list .agenda31-row {
+  grid-template-columns: minmax(120px,1.4fr) minmax(65px,.8fr) minmax(78px,.8fr) minmax(83px,auto) 35px !important;
+  grid-template-areas: "movement category account value actions" "movement category account status actions" !important;
+  gap: 4px 10px !important;
+  padding: 9px 5px !important;
+}
+/* @order 102594 */
+body.equilibrio-studio #mainContent #planner .ex-agenda-list .agenda31-date { display: none !important; }
+/* @order 102595 */
+@media (max-width: 760px) {
+  body.equilibrio-studio #mainContent #planner #plannerAgendaFilters { padding: 5px 8px !important; }
+  body.equilibrio-studio #mainContent #planner #plannerAgendaFilters :is(.ag-month,.ag-seg,.ag-chips) button { min-height: 32px !important; font-size: 11px !important; }
+  #planner #plannerAgendaFilters .ag-chips { gap: 3px; }
+  #planner .ag-chips button small { font-size: 10px; }
+  body.equilibrio-studio #mainContent #planner .ex-agenda-list .agenda31-row {
+    grid-template-columns: minmax(0,.8fr) minmax(0,1fr) auto 35px !important;
+    grid-template-areas: "movement movement value actions" "category account status actions" !important;
+    gap: 4px 5px !important;
+  }
+}
 /* @order 6045 */
 .planner-agenda-grid {gap:18px!important;}
 /* @order 6046 */
@@ -3989,6 +4154,71 @@ body[data-current-view="weeklyHub"] .review30-hero-action button.secondary:focus
 .planner-agenda-filters {margin-bottom:18px!important;gap:8px!important;}
 /* @order 6049 */
 .planner-agenda-filters button {border-radius:9px!important;}
+/* @order 102725 */
+body.equilibrio-studio #mainContent #planner #agendaSummary { margin-block:0 10px !important; }
+/* @order 102726 */
+#planner #agendaSummary > .approved-planning-metrics { margin:0; }
+/* @order 102727 */
+body.equilibrio-studio #mainContent #planner #plannerAgendaFilters {
+  display:grid !important; grid-template-columns:minmax(0,1fr);
+  gap:9px !important; padding:11px 16px !important;
+}
+/* @order 102728 */
+#planner .agenda-toolbar-main {
+  display:flex; flex-wrap:wrap; align-items:center; gap:9px 24px;
+}
+/* @order 102729 */
+#planner .agenda-toolbar-status {
+  min-width:0; padding-block-start:9px; border-block-start:1px solid var(--line);
+}
+/* @order 102730 */
+#planner #plannerAgendaFilters .ag-chips { margin:0; gap:6px; }
+/* @order 102731 */
+#planner #plannerAgendaFilters .ag-month { flex-wrap:wrap; gap:6px; }
+/* @order 102732 */
+#planner #plannerAgendaFilters :is(.ag-month-arrow,[data-agenda-today]) {
+  display:inline-flex; justify-content:center; align-items:center; gap:6px;
+  min-width:36px; border:1px solid var(--line) !important; background:var(--surface-soft) !important;
+  border-radius:9px !important;
+}
+/* @order 102733 */
+#planner #plannerAgendaFilters .ag-month-arrow { width:36px; padding:0 !important; }
+/* @order 102734 */
+#planner #plannerAgendaFilters :is(.ag-month-arrow,[data-agenda-today]):hover {
+  border-color:var(--accent,var(--blue)) !important; color:var(--accent,var(--blue)) !important;
+}
+/* @order 102735 */
+#planner #plannerAgendaFilters .ag-month-label {
+  gap:7px; color:var(--ink); min-width:0; min-height:36px; margin:0;
+  border:1px solid var(--line); padding-inline:10px;
+}
+/* @order 102736 */
+#planner #plannerAgendaFilters .ag-month-label:focus-within { outline:2px solid var(--accent,var(--blue)); outline-offset:2px; }
+/* @order 102737 */
+#planner #plannerAgendaFilters :is(.ag-month,.ag-seg) .interface-icon { width:15px; height:15px; flex:0 0 15px; }
+/* @order 102738 */
+#planner #plannerAgendaFilters :is(.ag-seg,.ag-chips) button[aria-pressed="true"] {
+  color:var(--ink) !important; background:color-mix(in srgb,var(--accent,var(--blue)) 15%,var(--paper)) !important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,var(--blue)) 52%,var(--line));
+}
+/* @order 102739 */
+#modal .agenda-settlement-receipt { margin-block:10px 14px; }
+/* @order 102740 */
+@media (max-width:760px) {
+  body.equilibrio-studio #mainContent #planner #plannerAgendaFilters { padding:9px 10px !important; }
+  #planner #plannerAgendaFilters .ag-month-label { min-height:32px; padding-inline:7px; }
+  #planner #plannerAgendaFilters .ag-month-arrow { width:32px; min-width:32px; }
+}
+/* @order 102741 */
+#planner #agendaSummary > .approved-planning-metrics article {
+  min-width:0; min-height:72px !important; padding:6px 12px !important; gap:2px !important; border-radius:12px !important;
+}
+/* @order 102742 */
+#planner #agendaSummary > .approved-planning-metrics :is(.approved-metric strong,#forecastBalance) {
+  font-size:clamp(17px,2.1vw,21px) !important; line-height:1.15 !important; overflow-wrap:anywhere;
+}
+/* @order 102743 */
+#planner #agendaSummary > .approved-planning-metrics .approved-metric small { font-size:11px; line-height:1.2; }
 /* @order 6051 */
 #plansHub .plans-hub-overview {padding:14px 18px!important;background:color-mix(in srgb,var(--blue) 5%,var(--paper))!important;border:1px solid var(--line)!important;border-radius:12px!important;margin-bottom:18px!important;}
 /* @order 6052 */
@@ -4003,3 +4233,19 @@ body[data-current-view="weeklyHub"] .review30-hero-action button.secondary:focus
 #plansHub .plans-hub-sections {margin-top:18px!important;}
 /* @order 6057 */
 #decisionsHub .section-head h2 {font-size:26px!important;}
+/* @order 102805 */
+#planner #plannerAgendaFilters .ag-month-label {
+  font-size:16px; min-height:40px; padding-inline:10px; border:0; border-radius:7px;
+}
+/* @order 102806 */
+#planner #plannerAgendaFilters .ag-month { gap:3px; }
+/* @order 102807 */
+body.equilibrio-studio #mainContent #planner #plannerAgendaFilters .ag-month-arrow {
+  width:36px; min-width:36px; min-height:36px !important; background:transparent !important; border-color:transparent !important;
+}
+/* @order 102808 */
+body.equilibrio-studio #mainContent #planner #plannerAgendaFilters .ag-month-arrow:hover { background:var(--surface-soft) !important; }
+/* @order 102809 */
+#planner #plannerAgendaFilters [data-agenda-today] { margin-inline-start:8px; }
+/* @order 102810 */
+@media (max-width:480px) { #planner #plannerAgendaFilters [data-agenda-today] { margin-inline-start:2px; } }

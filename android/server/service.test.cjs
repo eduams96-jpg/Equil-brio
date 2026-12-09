@@ -1,15 +1,16 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const P=require('../shared/protocol.cjs'),{Client}=require('../shared/client.cjs'),{SqliteStore}=require('./sqlite-store.cjs'),{createService}=require('./service.cjs');
-const run=path.resolve(__dirname,'../profiles/node-tests',P.id());fs.mkdirSync(run,{recursive:true});
+const run=fs.mkdtempSync(path.join(os.tmpdir(),'equilibrio-mobile-service-'));
+test.after(()=>fs.rmSync(run,{recursive:true,force:true}));
 function payload(changes={}){return {id:P.id(),type:'expense',amountCents:1234,description:'Despesa sintética',accountId:'bank',category:'Outros',date:'2026-10-18',...changes};}
 async function setup(t){
- const folder=path.join(run,P.id());const service=createService(path.join(folder,'server.db'));const url=await service.listen();
- const aToken=service.provision('device-a'),bToken=service.provision('device-b');const stores=[];
+ const folder=path.join(run,P.id());const service=createService(path.join(folder,'server.db')),stores=[];
+ t.after(async()=>{for(const store of stores){try{store.close();}catch{}}await service.close();});
+ const url=await service.listen(),aToken=service.provision('device-a'),bToken=service.provision('device-b');
  function transport(token){return async(method,p,data)=>{const r=await fetch(url+p,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});const value=await r.json();if(r.status>=400&&value.status!=='epoch-mismatch')throw Object.assign(Error('HTTP '+r.status),{status:r.status});return value;};}
  async function device(name,token){const request=transport(token),bootstrap=await request('GET','/api/v1/spaces/casa/bootstrap');const store=new SqliteStore(path.join(folder,name+'.db'),P.local(bootstrap,name));stores.push(store);return {client:new Client(store,request),store,request};}
  const a=await device('device-a',aToken),b=await device('device-b',bToken);
- t.after(async()=>{for(const store of stores){try{store.close();}catch{}}await service.close();});
  return {service,url,folder,a,b,aToken,bToken,transport};
 }
 test('Offline: estado e fila sobrevivem à reabertura SQLite e chegam a outro cliente uma única vez',async t=>{

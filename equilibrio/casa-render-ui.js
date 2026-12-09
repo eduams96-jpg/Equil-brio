@@ -4,7 +4,7 @@
   const modules = ['CasaUI', 'CasaHomeUI', 'CasaCatalogUI', 'CasaLifeUI',
     'CasaDailyUI', 'CasaCompleteUI', 'CasaShoppingUI'];
   const rendered = new Map();
-  const owners = { casaHome:['CasaHomeUI'], casaPurchases:['CasaUI'], casaProducts:['CasaCatalogUI','CasaCompleteUI'], casaStores:['CasaCatalogUI'], casaStock:['CasaLifeUI','CasaDailyUI','CasaCompleteUI'], casaRecipes:['CasaLifeUI','CasaDailyUI'], casaMeals:['CasaLifeUI','CasaDailyUI','CasaCompleteUI'], casaPrices:['CasaLifeUI'], casaAnalytics:['CasaDailyUI'], casaShopping:['CasaShoppingUI'] };
+  const owners = { casaHome:['CasaHomeUI'], casaProducts:['CasaCatalogUI','CasaCompleteUI'], casaStores:['CasaCatalogUI'], casaStock:['CasaLifeUI','CasaDailyUI','CasaCompleteUI'], casaRecipes:['CasaLifeUI','CasaDailyUI'], casaMeals:['CasaLifeUI','CasaDailyUI','CasaCompleteUI'], casaPrices:['CasaLifeUI'], casaAnalytics:['CasaDailyUI'], casaShopping:['CasaShoppingUI'] };
   const counts = {};
   function renderCasa() {
     if (!view?.startsWith('casa')) return;

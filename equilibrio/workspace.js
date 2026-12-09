@@ -1,5 +1,5 @@
 "use strict";
-window.equilibrioInitialRoute = location.hash.slice(1);
+window.equilibrioInitialRoute = location.hash === "#casaPurchases" ? "casaShopping" : location.hash.slice(1);
 window.equilibrioStartup = {awaitingChoice: !!window.financasDesktop?.isDesktop, deferredRenders: 0, entered: false};
 if (window.equilibrioStartup.awaitingChoice) document.body.dataset.startup = 'choosing';
 const F = Finance,
@@ -63,7 +63,12 @@ const TRANSACTION_PAGE_SIZE = 50;
 */
 const TX_COLUMN_STORAGE_KEY = "equilibrio:transaction-columns:v5";
 const TX_COLUMN_LEGACY_STORAGE_KEY = "equilibrio:transaction-columns:v4";
-const TX_COLUMN_DEFAULTS = { date: 104, description: 310, category: 165, account: 150, value: 110, status: 110, actions: 360 };
+const TX_COLUMN_DEFAULTS = { date: 96, description: 275, category: 145, account: 145, value: 112, status: 135, balance: 136, actions: 230 };
+function transactionColumnLimits(column) {
+  if (column === "description") return [180, 620];
+  if (column === "actions") return [172, 420];
+  return [84, 360];
+}
 function loadTransactionColumnWidths() {
   try {
     const currentRaw = localStorage.getItem(TX_COLUMN_STORAGE_KEY);
@@ -73,8 +78,8 @@ function loadTransactionColumnWidths() {
     for (const key of Object.keys(next)) {
       const value = Number(stored[key]);
       if (!Number.isFinite(value)) continue;
-      const min = key === "description" ? 180 : key === "actions" ? 380 : 84;
-      const max = key === "description" ? 620 : key === "actions" ? 760 : 360;
+      const [min, max] = transactionColumnLimits(key);
+      if (key === "actions" && !stored.balance) continue;
       next[key] = Math.max(min, Math.min(max, Math.round(value)));
     }
     if (legacyRaw) {
@@ -84,7 +89,6 @@ function loadTransactionColumnWidths() {
       next.description = Math.max(next.description, 300);
       next.category = Math.max(next.category, 155);
       next.account = Math.max(next.account, 145);
-      next.actions = Math.min(420, Math.max(340, next.actions || 360));
     }
     return next;
   } catch (_) {
@@ -112,8 +116,7 @@ function bindTransactionColumnResizers() {
       const column = handle.dataset.txResize;
       const startX = event.clientX;
       const startWidth = transactionColumnWidths[column] || TX_COLUMN_DEFAULTS[column] || 120;
-      const min = column === "description" ? 180 : column === "actions" ? 380 : 84;
-      const max = column === "description" ? 620 : column === "actions" ? 760 : 360;
+      const [min, max] = transactionColumnLimits(column);
       handle.setPointerCapture?.(event.pointerId);
       document.body.classList.add("tx-column-resizing");
       const move = (e) => {
@@ -575,6 +578,7 @@ function navigateCore(v, skipEnhancement = false) {
   const splitWorkbench = document.getElementById("transactionSplitWorkbench");
   if (!splitWorkbench || splitWorkbench.hidden || !$("#modal")?.open)
     document.body.classList.remove("split-workbench-open");
+  if (v === "casaPurchases") v = "casaShopping";
   const dataSection = v === "qualityHub" ? "quality" : v === "inboxHub" ? "inbox" : null;
   if (dataSection && window.DataHub) {
     window.DataHub.show(dataSection);
@@ -594,7 +598,8 @@ function navigateCore(v, skipEnhancement = false) {
       ? data.profile
         ? `Olá, ${data.profile}`
         : "O teu equilíbrio"
-      : $(`[data-view="${v}"] span`)?.textContent || "Definições";
+      : $(`#topHousePages [data-top-destination="${v}"]`)?.textContent ||
+        $(`[data-view="${v}"] span`)?.textContent || "Definições";
   closeMenu();
   if (location.hash !== '#' + v) history.replaceState(null, "", "#" + v);
   if (changed) { renderVisibleCore(v); if (v === "transactions") renderTransactions(); if (collectionDirty[v]) renderCollections(v); }
@@ -816,7 +821,13 @@ function summaryRenderAccounts(total) {
   const host = $("#summaryAccounts"), footer = $("#summaryAccountsTotal");
   if (!host || !footer) return;
   const accounts = data.accounts.filter((a) => !a.archived).slice(0, 5);
-  host.innerHTML = accounts.length ? accounts.map((a, i) => `<div class="summary-account-row"><span class="summary-list-icon account-tone-${(i % 5) + 1}">${esc(summaryAccountGlyph(a, i))}</span><div class="summary-list-copy"><b>${esc(a.name)}</b><small>${esc(a.type || "Conta")}</small></div><strong class="${a.balance < 0 ? "negative" : "positive"}">${eur(a.balance || 0)}</strong></div>`).join("") : '<p class="summary-empty">Ainda não existem contas.</p>';
+  const customIcons = new Set((data.providerIcons || []).map(icon => ProviderIcons.key(icon.name)));
+  host.innerHTML = accounts.length ? accounts.map((a, i) => {
+    const icon = customIcons.has(ProviderIcons.key(a.name))
+      ? ProviderIcons.accountHtml(a.name)
+      : `<span class="summary-list-icon account-tone-${(i % 5) + 1}">${esc(summaryAccountGlyph(a, i))}</span>`;
+    return `<div class="summary-account-row">${icon}<div class="summary-list-copy"><b>${esc(a.name)}</b><small>${esc(a.type || "Conta")}</small></div><strong class="${a.balance < 0 ? "negative" : "positive"}">${eur(a.balance || 0)}</strong></div>`;
+  }).join("") : '<p class="summary-empty">Ainda não existem contas.</p>';
   footer.innerHTML = accounts.length ? `<span>Total</span><strong>${eur(total)}</strong>` : "";
 }
 function summaryDateChip(date) {
@@ -1055,8 +1066,16 @@ function movementActionsHtml(t) {
   const fragment = document.createElement("template");
   fragment.innerHTML = window.FeatureUI?.transactionActions(t) || "";
   for (const menu of fragment.content.querySelectorAll("details.row-menu")) menu.replaceWith(...menu.querySelector("div").childNodes);
+  const shortcutIcons = { duplicate: "copy", split: "sliders", refund: "back" };
+  const shortcuts = [...fragment.content.querySelectorAll("button[data-action]")].map(action => {
+    const icon = shortcutIcons[action.dataset.action];
+    if (!icon) return "";
+    action.classList.add("movement-overflow-shortcut");
+    const label = esc(action.textContent);
+    return `<button type="button" class="movement-icon-action movement-extra-action" data-action="${action.dataset.action}" data-id="${esc(t.id)}" aria-label="${label}" title="${label}">${window.InterfaceUI?.icon(icon) || ""}</button>`;
+  }).join("");
   const visibleActions = fragment.innerHTML + button("Apagar", "delete-tx", t.id, "link-button danger");
-  return `<div class="movement-row-actions movement-row-actions-expanded">${edit}${receipt}<details class="movement-more"><summary class="movement-icon-action" aria-label="Mais ações · ${esc(t.description)}" title="Mais ações">•••</summary><div class="movement-inline-actions" role="menu">${visibleActions}</div></details></div><details class="movement-mobile-actions"><summary>Ações</summary><div class="movement-mobile-actions-list">${edit}${receipt}${visibleActions}</div></details>`;
+  return `<div class="movement-row-actions movement-row-actions-expanded">${edit}${receipt}${shortcuts}<details class="movement-more"><summary class="movement-icon-action" aria-label="Mais ações · ${esc(t.description)}" title="Mais ações">•••</summary><div class="movement-inline-actions" role="menu">${visibleActions}</div></details></div>`;
 }
 // Menus suspensos em <details> (Criar plano, Adicionar, Gerir, «•••»): fecham ao escolher uma opção, ao clicar fora ou com Esc.
 (() => {
@@ -1087,6 +1106,8 @@ function movementActionsHtml(t) {
   const place = () => {
     if (!openMenu) return;
     if (!openMenu.isConnected) return close();
+    const shortcut = openMenu.parentElement.querySelector(".movement-extra-action");
+    openList.classList.toggle("has-inline-shortcuts", Boolean(shortcut?.getClientRects().length));
     const box = openMenu.querySelector("summary").getBoundingClientRect(), w = openList.offsetWidth, h = openList.offsetHeight;
     openList.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, box.right - w)) + "px";
     openList.style.top = (box.bottom + 6 + h > window.innerHeight - 8 ? Math.max(8, box.top - h - 6) : box.bottom + 6) + "px";
@@ -1119,10 +1140,13 @@ function movementRenderHeaderAndKpis(periodRows = null) {
   if (directMonth) directMonth.value = month.slice(5);
   if (directYear) { if (![...directYear.options].some(o => o.value === month.slice(0,4))) directYear.add(new Option(month.slice(0,4), month.slice(0,4))); directYear.value = month.slice(0,4); }
   const advanced = window.CompleteUI?.getFilters?.() || {};
+  const customDates = Boolean(advanced.start || advanced.end);
+  const allHistory = $("#periodFilter")?.value === "all";
   if ($("#movementDateStart") && $("#movementDateStart").value !== (advanced.start || "")) $("#movementDateStart").value = advanced.start || "";
   if ($("#movementDateEnd") && $("#movementDateEnd").value !== (advanced.end || "")) $("#movementDateEnd").value = advanced.end || "";
   $("#movementDateOptions summary").textContent = advanced.start || advanced.end ? "Intervalo de datas ativo" : "Intervalo de datas";
   if (periodLabel) {
+    periodLabel.classList.toggle("is-custom", customDates || allHistory);
     if (advanced.start || advanced.end) {
       const from = advanced.start ? dateLabel(advanced.start) : "início";
       const to = advanced.end ? dateLabel(advanced.end) : "hoje";
@@ -1136,21 +1160,28 @@ function movementRenderHeaderAndKpis(periodRows = null) {
     historyToggle.setAttribute("aria-pressed", showingAll ? "true" : "false");
   }
   const activeType = transactionRecurringOnly ? "recurring" : ($("#typeFilter")?.value || "all");
+  const filterCount = [customDates, advanced.min || advanced.max, advanced.beneficiary, advanced.category || transactionCategoryFilter,
+    $("#accountFilter")?.value, transactionStatusFilter !== "all", transactionTagFilter].filter(Boolean).length;
+  const filterLabel = $("#transactions .movement-filters-label");
+  if (filterLabel) filterLabel.textContent = filterCount ? `Filtros (${filterCount})` : "Filtros";
   $$("[data-tx-type-tab]").forEach((button) => {
     const active = button.dataset.txTypeTab === activeType;
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
   });
   const base = periodRows || movementPeriodRows(), totals = movementTotals(base);
-  const customDates = Boolean(advanced.start || advanced.end);
   const currentMonth = F.today().slice(0, 7);
-  const allHistory = $("#periodFilter")?.value === "all";
   const trendText = customDates ? "Intervalo personalizado · sem comparação mensal" : allHistory ? "Todo o histórico" :
     month === currentMonth ? "Mês em curso" : month > currentMonth ? "Mês futuro" : null;
   const previousTotals = trendText ? null : movementTotals(movementPeriodRows(dashboardMonthOffset(month, -1)));
   if ($("#movementIncomeKpi")) $("#movementIncomeKpi").textContent = eur(totals.income);
   if ($("#movementExpenseKpi")) $("#movementExpenseKpi").textContent = totals.expense ? `−${eur(totals.expense)}` : eur(0);
-  if ($("#movementNetKpi")) { $("#movementNetKpi").textContent = `${totals.net < 0 ? "−" : totals.net > 0 ? "+" : ""}${eur(Math.abs(totals.net))}`; $("#movementNetKpi").className = totals.net < 0 ? "negative" : totals.net > 0 ? "positive" : ""; }
+  const netKpi = $("#movementNetKpi");
+  if (netKpi) {
+    netKpi.textContent = `${totals.net < 0 ? "−" : totals.net > 0 ? "+" : ""}${eur(Math.abs(totals.net))}`;
+    netKpi.classList.toggle("negative", totals.net < 0);
+    netKpi.classList.toggle("positive", totals.net > 0);
+  }
   if ($("#movementReviewKpi")) $("#movementReviewKpi").textContent = `${totals.review} movimento${totals.review === 1 ? "" : "s"}`;
   if ($("#movementIncomeTrend")) $("#movementIncomeTrend").textContent = trendText || dashboardTrend(totals.income, previousTotals.income).text;
   if ($("#movementExpenseTrend")) $("#movementExpenseTrend").textContent = trendText || dashboardTrend(totals.expense, previousTotals.expense).text;
@@ -1217,7 +1248,9 @@ function renderTransactions() {
   const txHost = $("#transactions");
   if (txHost) txHost.classList.toggle("movement-compact-view", transactionCompactView);
   const error = window.CompleteUI?.filterError?.();
+  const filterResult = $("[data-movement-filter-result]");
   if (error) {
+    if (filterResult) filterResult.textContent = error;
     $("#transactionsTable").innerHTML =
       '<p class="filter-message" role="status">' + esc(error) + "</p>" +
       button("Limpar filtros", "clear-filters", "", "secondary");
@@ -1225,6 +1258,7 @@ function renderTransactions() {
     return;
   }
   const tx = filteredTransactions(scopeRows);
+  if (filterResult) filterResult.textContent = `${tx.length} ${tx.length === 1 ? "movimento encontrado" : "movimentos encontrados"}`;
   const totalPages = Math.max(1, Math.ceil(tx.length / TRANSACTION_PAGE_SIZE));
   transactionPage = Math.min(Math.max(1, transactionPage), totalPages);
   const first = (transactionPage - 1) * TRANSACTION_PAGE_SIZE;
@@ -1238,7 +1272,8 @@ function renderTransactions() {
     <span>Categoria<i class="movement-column-resizer" data-tx-resize="category"></i></span>
     <span>Conta<i class="movement-column-resizer" data-tx-resize="account"></i></span>
     <span>Valor<i class="movement-column-resizer" data-tx-resize="value"></i></span>
-    <span>Estado<i class="movement-column-resizer" data-tx-resize="status"></i></span>
+    <span class="movement-status-heading">Estado<i class="movement-column-resizer" data-tx-resize="status"></i></span>
+    <span class="movement-balance-heading">Saldo<i class="movement-column-resizer" data-tx-resize="balance"></i></span>
     <span>Ações<i class="movement-column-resizer" data-tx-resize="actions"></i></span>
   </div>`;
   const balanceAfter = transactionBalanceAfterMap();
@@ -1258,15 +1293,17 @@ function renderTransactions() {
     const supplierIcon = provider.kind !== 'initial' || (data.providerIcons || []).some(row => ProviderIcons.key(row.name) === ProviderIcons.key(supplier))
       ? ProviderIcons.html(supplier) : `<i class="movement-description-avatar tone-${movementTone(category)}" aria-hidden="true">${movementCategoryIcon(category)}</i>`;
     const after = balanceAfter.get(String(t.id));
-    const balanceLine = Number.isFinite(after) ? `<small class="movement-balance-after">${eur(after)}</small>` : "";
+    const balanceLabel = t.type === "transfer" ? "Saldo da conta de origem após a transferência" : "Saldo da conta após o movimento";
+    const balanceLine = Number.isFinite(after) ? `<span class="movement-balance-after" title="${balanceLabel}"><span class="movement-balance-caption">Saldo após</span><strong class="amount ${after < 0 ? 'is-overdrawn' : after > 0 ? 'is-in-credit' : 'is-zero'}">${eur(after)}</strong></span>` : "—";
     return `<div class="movement-table-row" role="row" data-transaction-id="${esc(t.id)}">
       <span class="movement-check-cell">${window.FeatureUI?.selection(t) || ""}</span>
       <span class="movement-date-cell">${esc(dateLabel(t.date))}</span>
       <span class="movement-description-cell">${supplierIcon}<b>${esc(t.description || "Movimento")}</b>${subtitle}${receiptPending}${recurring ? '<em class="movement-recurring-mark" title="Movimento recorrente">↻</em>' : ""}</span>
       <span><span class="movement-category-pill tone-${movementTone(category)}"><i class="movement-category-icon" aria-hidden="true">${movementCategoryIcon(category)}</i>${esc(category)}</span></span>
       <span class="movement-account-cell">${ProviderIcons.accountHtml(t.account)}${t.type==='transfer'&&t.targetAccount?ProviderIcons.accountHtml(t.targetAccount):''}<span>${esc(accountName)}</span></span>
-      <span class="movement-value-stack"><strong class="movement-value-cell amount ${esc(t.type)}">${sign}${eur(amount)}</strong>${balanceLine}</span>
-      <span><span class="movement-status-pill ${review ? "review" : "confirmed"}">${review ? "Por rever" : "Confirmado"}</span></span>
+      <span class="movement-value-stack"><strong class="movement-value-cell amount ${esc(t.type)}">${sign}${eur(amount)}</strong></span>
+      <span class="movement-status-cell"><span class="movement-status-pill ${review ? "review" : "confirmed"}">${review ? "Por rever" : "Confirmado"}</span></span>
+      <span class="movement-balance-cell">${balanceLine}</span>
       <span>${movementActionsHtml(t)}</span>
     </div>`;
   }).join("");
@@ -1878,7 +1915,7 @@ function renderReview() {
   const counts = { new: 0, possible: 0, duplicate: 0 };
   for (const t of rows) counts[overlapById.get(String(t.id))?.status || t.importStatus || "new"]++;
   const visibleRows = rows;
-  $("#reviewMessage").innerHTML = rows.length ? `<div class="review-smart-summary"><b>${rows.length} por rever</b><span>${counts.new} novos</span><span>${counts.possible} a conferir</span><span>${counts.duplicate} duplicados desmarcados</span></div>` : "Importa um extrato CSV para começar.";
+  $("#reviewMessage").innerHTML = rows.length ? `<div class="review-smart-summary"><b>${rows.length} por rever</b><span>${counts.new} novos</span><span>${counts.possible} a conferir</span><span>${counts.duplicate} duplicados desmarcados</span></div>` : "Sem ficheiros por aplicar.";
   $("#reviewTable").innerHTML =
     visibleRows
       .map((t) => {
@@ -2175,6 +2212,10 @@ function movementFormAccount() {
   return data.accounts.find(a => !a.archived && a.name === name)?.name;
 }
 
+function receiptRequestField(checked = false, hidden = false) {
+  return `<label class="checkbox receipt-request-field"${hidden ? ' hidden' : ''}><input type="checkbox" name="receiptRequired" aria-label="Pedir fatura" aria-describedby="receiptRequestHelp"${checked ? ' checked' : ''}${hidden ? ' disabled' : ''}><span><strong>Pedir fatura</strong><small id="receiptRequestHelp">Fica por tratar em Comprovativos até anexares a fatura.</small></span></label>`;
+}
+
 function transactionForm(id) {
   if (!requireAccounts()) return;
   const t = id ? find("transactions", id) : null;
@@ -2225,6 +2266,7 @@ function transactionForm(id) {
         'required maxlength="160" list="movementDescriptions"',
       ) +
       `<div class="two-cols">${number("Valor (€)", "amount", t?.amount || "", 0.01)}${dateStepperField("Data contabilística", "date", t?.date || F.today(), `required max="${F.today()}"`)}</div>` +
+      receiptRequestField(t?.receiptRequired === true, t?.type === 'income') +
       '<div id="transactionMainCategory">' + field(
         "Categoria",
         "category",
@@ -2379,6 +2421,8 @@ function transactionForm(id) {
         attachment,
         ...(txSplits ? { splits: txSplits } : {}),
       };
+      if (tx.type === 'expense' && f.has('receiptRequired')) tx.receiptRequired = true;
+      else delete tx.receiptRequired;
       if (t?.attachment?.data !== attachment?.data) delete tx.receiptText;
       if (!txSplits) delete tx.splits;
       if (tx.debtHistoryOf && (tx.debtHistoryPrincipal !== undefined || tx.debtHistoryInterest !== undefined || tx.debtHistoryCharges !== undefined)) {
@@ -2441,7 +2485,14 @@ function transactionForm(id) {
   const typeInput=basics.querySelector('[name=type]'),typeChoices=document.createElement('div');typeChoices.className='transaction-type-choices';typeChoices.setAttribute('role','group');typeChoices.setAttribute('aria-label','Tipo de movimento');
   for(const [value,label,glyph]of [['expense','Despesa','↓'],['income','Receita','↑']]){const b=document.createElement('button');b.type='button';b.className='secondary';b.dataset.movementType=value;b.textContent=glyph+' '+label;b.onclick=()=>{typeInput.value=value;typeInput.dispatchEvent(new Event('change',{bubbles:true}));};typeChoices.append(b);}
   typeInput.closest('label').append(typeChoices);typeInput.classList.add('transaction-native-type');
-  const syncType=()=>typeChoices.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.movementType===typeInput.value)));typeInput.addEventListener('change',syncType);syncType();
+  const receiptRequest=editor.querySelector('[name=receiptRequired]');
+  const syncType=()=>{
+    typeChoices.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.movementType===typeInput.value)));
+    const isExpense=typeInput.value==='expense';
+    receiptRequest.closest('label').hidden=!isExpense;
+    receiptRequest.disabled=!isExpense;
+  };
+  typeInput.addEventListener('change',syncType);syncType();
   const helper=editor.querySelector('.modal-subtitle');if(helper)helper.remove();
   const submit=editor.querySelector('button[type=submit]'),footer=editor.querySelector('.modal-form-footer')||document.createElement('div');footer.className='transaction-editor-footer';
   if(!footer.parentElement){const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Cancelar';cancel.onclick=closeForm;submit.before(footer);footer.append(submit,cancel);}
@@ -3276,7 +3327,7 @@ function payDebt(id) {
       number("Capital amortizado (€)", "principal", estimatedPrincipal, 0) +
       field("Juros (€) · automático", "interest", estimatedInterest, "number", 'required min="0" step="0.01" readonly aria-readonly="true"') +
       number("Encargos / comissões (€)", "charges", 0, 0) +
-      field("Data", "date", F.today(), "date", `required max="${F.today()}"`),
+      field("Data", "date", F.today(), "date", `required max="${F.today()}"`) + receiptRequestField(),
     (f) => commit(() => {
       const currentDebt = find("debts", id);
       if (!currentDebt) throw Error("Este crédito já não existe.");
@@ -3284,7 +3335,7 @@ function payDebt(id) {
       if (![amount, principal, interest, charges].every(Number.isFinite) || amount <= 0 || principal < 0 || interest < 0 || charges < 0) throw Error("Confirma os valores do pagamento. Capital + encargos não podem ultrapassar o total pago.");
       if (principal > currentDebt.balance + 0.005) throw Error("O capital amortizado não pode ultrapassar o capital em dívida.");
       if (f.get("date") > F.today()) throw Error("A data não pode estar no futuro.");
-      F.add(data, { description:"Pagamento: " + currentDebt.name, amount:F.money(amount), principal:F.money(principal), interest, charges:F.money(charges), debtId:currentDebt.id, type:"expense", category:"Juros e encargos", account:f.get("account"), date:f.get("date") });
+      F.add(data, { description:"Pagamento: " + currentDebt.name, amount:F.money(amount), principal:F.money(principal), interest, charges:F.money(charges), debtId:currentDebt.id, type:"expense", category:"Juros e encargos", account:f.get("account"), date:f.get("date"), ...(f.has('receiptRequired') ? {receiptRequired:true} : {}) });
     }, "Pagamento registado."),
     "O juro é calculado automaticamente: total pago − capital amortizado − encargos. O saldo da conta baixa pelo total; apenas capital reduz a dívida.",
   );
@@ -3805,7 +3856,7 @@ function settle(source, id) {
     "Registar " + (p.type === "income" ? "recebimento" : "pagamento"),
     `<p><b>${esc(p.description)}</b> · ${eur(p.amount)}${p.estimated ? " <span class=\"muted\">(estimado)</span>" : ""}</p>` +
       (p.estimated ? number("Valor real (€)", "actualAmount", p.amount, 0.01) : "") +
-      (p.type === 'expense' ? categorySplitFields() : '') +
+      (p.type === 'expense' ? `<div class="agenda-settlement-receipt">${receiptRequestField(p.receiptRequired === true)}</div>` + categorySplitFields() : '') +
       field(
         "Data do registo",
         "date",
@@ -3828,6 +3879,7 @@ function settle(source, id) {
           targetAccount: p.targetAccount,
           beneficiary: p.beneficiary || '',
         };
+        if (t.type === 'expense' && f.has('receiptRequired')) t.receiptRequired = true;
         const splits = readCategorySplits(t.type, t.amount);
         if (splits) { t.splits = splits; t.category = splits[0].category; }
         if (source === "recurring") {
@@ -3875,6 +3927,14 @@ function decisionBaseline() {
 }
 function updateDecisionSimulatorFields() {
   const type = $("#simDecisionType")?.value || "purchase";
+  const account = $("#simAccount"), date = $("#simDecisionDate"), margin = $("#simAccountMargin");
+  const selected = account?.value;
+  if (account) {
+    account.replaceChildren(new Option('Escolher conta', ''), ...data.accounts.filter(row => !row.archived).map(row => new Option(row.name, row.id)));
+    if ([...account.options].some(option => option.value === selected)) account.value = selected;
+  }
+  if (date) { date.min = F.today(); date.max = FinancePlus.dayAdd(date.min, 90); }
+  if (margin) margin.placeholder = String(data.safetyMargin || 0);
   const show = (selector, visible) => document.querySelectorAll(selector).forEach((el) => el.hidden = !visible);
   show(".sim-field-amount", type !== "custom");
   show(".sim-field-income-direction", type === "income");
@@ -3924,33 +3984,48 @@ function runSimulation() {
     monthlyDelta = monthlyCustom; oneOff = oneOffCustom; label = "Personalizado";
     detail = `${monthlyDelta >= 0 ? "+" : ""}${eur(monthlyDelta)}/mês${oneOff ? ` · ${oneOff >= 0 ? "+" : ""}${eur(oneOff)} uma vez` : ""}.`;
   }
+  const start=F.today(), decisionDate=$("#simDecisionDate")?.value||start;
+  if(!F.validDate(decisionDate)||decisionDate<start||decisionDate>FinancePlus.dayAdd(start,90)){
+    $("#simulationResult").textContent='Escolhe uma data entre hoje e os próximos 90 dias.';
+    return;
+  }
+  const monthIndex=date=>Number(date.slice(0,4))*12+Number(date.slice(5,7));
+  const delay=decisionDate===start?0:Math.max(1,monthIndex(decisionDate)-monthIndex(start));
   const baseRows = [], scenarioRows = [];
-  let baseBalance = baseline.cash, scenarioBalance = F.money(baseline.cash + oneOff);
+  const initialScenario=F.money(baseline.cash+(delay===0?oneOff:0));
+  let baseBalance = baseline.cash, scenarioBalance = initialScenario;
   for (let i = 1; i <= months; i++) {
     baseBalance = F.money(baseBalance + baseline.monthlyNet);
-    let delta = monthlyDelta;
-    if (type === "credit" && i > creditMonths) delta = 0;
-    scenarioBalance = F.money(scenarioBalance + baseline.monthlyNet + delta);
+    const installment=delay===0?i:i-delay+1;
+    const delta=installment<1||type==='credit'&&installment>creditMonths?0:monthlyDelta;
+    scenarioBalance = F.money(scenarioBalance + baseline.monthlyNet + delta + (i===delay?oneOff:0));
     baseRows.push(baseBalance); scenarioRows.push(scenarioBalance);
   }
   const baseEnd = baseRows.at(-1) ?? baseline.cash,
     scenarioEnd = scenarioRows.at(-1) ?? scenarioBalance,
     impact = F.money(scenarioEnd - baseEnd),
-    minScenario = Math.min(baseline.cash + oneOff, ...scenarioRows),
-    firstNegative = baseline.cash + oneOff < 0 ? -2 : scenarioRows.findIndex((v) => v < 0),
+    minScenario = Math.min(initialScenario, ...scenarioRows),
+    firstNegative = initialScenario < 0 ? -2 : scenarioRows.findIndex((v) => v < 0),
     samples = [...new Set([1, 3, 6, 12, months].filter((m) => m <= months))].sort((a,b)=>a-b);
   const rows = samples.map((m) => `<tr><th>Mês ${m}</th><td>${eur(baseRows[m - 1])}</td><td class="${scenarioRows[m - 1] >= 0 ? "" : "negative"}">${eur(scenarioRows[m - 1])}</td><td class="${scenarioRows[m - 1] - baseRows[m - 1] >= 0 ? "positive" : "negative"}">${scenarioRows[m - 1] - baseRows[m - 1] > 0 ? "+" : ""}${eur(F.money(scenarioRows[m - 1] - baseRows[m - 1]))}</td></tr>`).join("");
-  const known=PlanningFinance.decisionImpact(data,{oneOff,monthlyDelta,monthlyCount:type==='credit'?creditMonths:120});
+  const accountId=$("#simAccount")?.value;
+  const marginInput=$("#simAccountMargin")?.value;
+  let known;
+  try {
+    known=PlanningFinance.decisionImpact(data,{oneOff,monthlyDelta,date:decisionDate,accountId,accountMargin:marginInput?Number(marginInput):undefined,monthlyCount:type==='credit'?creditMonths:120});
+  } catch(error) { $("#simulationResult").textContent=error.message; return; }
+  const accountImpact=known.accountImpact;
+  const accountExplanation=accountImpact?`<section class="panel sim-account-impact"><h3>${esc(accountImpact.name)} · próximos 90 dias</h3><p>Margem na conta <b class="amount">${eur(accountImpact.margin)}</b> · Saldo mínimo com a decisão <b class="amount">${eur(accountImpact.after.min)}</b></p><p>${accountImpact.after.first?'Primeiro dia abaixo da margem: <b>'+dateLabel(accountImpact.after.first.date)+'</b> · saldo <b class="amount">'+eur(accountImpact.after.first.balance)+'</b>.':'A conta mantém-se acima ou ao nível da margem.'}</p>${accountImpact.before.first?'<p>Na projeção atual, fica abaixo da margem pela primeira vez em '+dateLabel(accountImpact.before.first.date)+'.</p>':''}</section>`:'';
   const periodLabel = baseline.months.length ? monthLabel(baseline.months[baseline.months.length - 1]) + " a " + monthLabel(baseline.months[0]) : "3 meses completos";
   const knownExplanation='<p role="status"><b>Compromissos conhecidos nos próximos 90 dias:</b> '+(known.canSpend?'manténs os valores reservados e a margem.':'faltam '+eur(known.compromised)+' para proteger reservas e margem.')+' Disponibilidade após a decisão: '+eur(known.availableAfter)+'.'+(known.firstCompromise?' Primeiro dia abaixo da proteção: '+dateLabel(known.firstCompromise)+'.':'')+'</p>';
   const premisesSummary = `<p class="simulation-premises muted"><b>Premissas:</b> base na média dos 3 meses completos anteriores (${esc(periodLabel)}) · saldo atual ${eur(baseline.cash)} · dinheiro reservado ${eur(known.reserved)} · margem de segurança ${eur(known.margin)} · saldo mínimo com compromissos conhecidos (90 dias) ${eur(known.base.min)}.</p>`;
   $("#simulationResult").innerHTML =
     `<div class="simulation-comparison simulation-comparison-v25"><div class="${impact >= 0 ? "positive" : "negative"}"><span>Impacto</span><strong>${impact > 0 ? "+" : ""}${eur(impact)}</strong><small>Diferença face à situação atual</small></div><div><span>Situação atual</span><strong>${eur(baseEnd)}</strong><small>Saldo total projetado em ${months} meses</small></div><div><span>${esc(label)}</span><strong>${eur(scenarioEnd)}</strong><small>${esc(detail)}</small></div><div class="${minScenario >= 0 ? "" : "negative"}"><span>Ponto mais baixo</span><strong>${eur(minScenario)}</strong><small>${firstNegative === -2 ? "Saldo negativo logo no início" : firstNegative >= 0 ? `Saldo negativo a partir do mês ${firstNegative + 1}` : "Sem saldo negativo no horizonte"}</small></div></div>` + knownExplanation + premisesSummary +
-    `<details class="simulation-projection"><summary>Evolução projetada · ${months} meses</summary><div class="panel-heading"><div><h3>Evolução projetada</h3><p>Usa o resultado médio de ${esc(periodLabel)} como base.</p></div></div><div class="planning-table"><table><thead><tr><th></th><th>Situação atual</th><th>Cenário</th><th>Diferença</th></tr></thead><tbody>${rows}</tbody></table></div></details>` +
+    accountExplanation + `<details class="simulation-projection"><summary>Evolução projetada · ${months} meses</summary><div class="panel-heading"><div><h3>Evolução projetada</h3><p>Usa o resultado médio de ${esc(periodLabel)} como base.</p></div></div><div class="planning-table"><table><thead><tr><th></th><th>Situação atual</th><th>Cenário</th><th>Diferença</th></tr></thead><tbody>${rows}</tbody></table></div></details>` +
     `<p class="muted">A projeção é uma estimativa de liquidez: parte dos saldos atuais e do resultado médio recente. Não prevê inflação, impostos, rendimentos de investimentos nem despesas futuras ainda não registadas.${type === "credit" ? " A prestação é uma aproximação financeira; confirma sempre a proposta real do banco." : ""}</p>`;
 }
 function resetDecisionSimulation() {
-  const defaults = { simDecisionType: "purchase", simAmount: "500", simMonths: "12", simAnnualRate: "8", simCreditMonths: "36", simMonthlyChange: "0", simOneOff: "0", simIncomeDirection: "increase" };
+  const defaults = { simDecisionType: "purchase", simAccount: "", simDecisionDate: "", simAccountMargin: "", simAmount: "500", simMonths: "12", simAnnualRate: "8", simCreditMonths: "36", simMonthlyChange: "0", simOneOff: "0", simIncomeDirection: "increase" };
   for (const [id, value] of Object.entries(defaults)) if ($("#" + id)) $("#" + id).value = value;
   if ($("#simCreditSpent")) $("#simCreditSpent").checked = true;
   updateDecisionSimulatorFields(); runSimulation();
@@ -5023,7 +5098,7 @@ function setup() {
     }
   });
   view =
-    $$(".view").find((el) => "#" + el.id === location.hash)?.id || "dashboard";
+    $$(".view").find((el) => el.id === window.equilibrioInitialRoute)?.id || "dashboard";
   render();
 }
 window.renderEquilibrio = render;

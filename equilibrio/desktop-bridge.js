@@ -43,6 +43,8 @@
       badge.textContent = `v${String(version).replace(/^v/i, '')}`;
       badge.title = `${diagnostic.displayVersion || 'Finanças Pessoais Desktop'} · Web ${diagnostic.webVersion || '—'} · ${diagnostic.stableLoaded ? 'ui.css carregado' : 'ui.css em falta'}`;
     }
+    const installedVersion = document.getElementById('settingsInstalledVersion');
+    if (installedVersion && diagnostic.appVersion) installedVersion.textContent = version;
     document.documentElement.dataset.appVersion = version;
     document.documentElement.dataset.webVersion = diagnostic.webVersion || '';
     document.documentElement.dataset.stableCss = diagnostic.stableLoaded ? 'loaded' : 'missing';
@@ -61,20 +63,23 @@
     button.dataset.desktopUpdateBound = "1";
     button.addEventListener("click", async () => {
       if (button.disabled) return;
-      const original = button.textContent;
+      const label = button.querySelector('span') || button;
+      const original = label.textContent;
       button.disabled = true;
-      button.textContent = "↻ A abrir atualização…";
+      label.textContent = "A verificar atualização…";
       try {
         const result = await native.installUpdateFile();
         if (!result) {
-          button.textContent = original;
+          label.textContent = original;
           button.disabled = false;
           return;
         }
-        button.textContent = "✓ Atualização preparada";
-        desktopNotice(`Atualização ${result.displayVersion || result.toVersion || ""} preparada. A aplicação vai fechar; volta a abri-la manualmente depois.`);
+        label.textContent = result.installerOpened ? 'Instalador aberto' : 'Atualização preparada';
+        desktopNotice(result.installerOpened
+          ? `Cópia de segurança criada. Conclui a instalação da versão ${result.toVersion} e volta a abrir o Equilíbrio.`
+          : `Atualização ${result.displayVersion || result.toVersion || ""} preparada. Fecha automaticamente. Volta a abrir o Equilíbrio depois.`);
       } catch (error) {
-        button.textContent = original;
+        label.textContent = original;
         button.disabled = false;
         desktopNotice(error?.message || "Não foi possível instalar a atualização.", true);
       }
@@ -369,7 +374,7 @@
       return result === true || result?.ok === true;
     } catch (error) {
       console.error('Não foi possível sincronizar integralmente os Espaços Financeiros:', error);
-      return false;
+      throw error;
     }
   }
 
@@ -718,7 +723,7 @@
     if (status) {
       const folder = backupSettings.directory ? shortPath(backupSettings.directory) : "Nenhuma pasta escolhida";
       const last = backupSettings.lastBackupAt ? `Última cópia: ${formatDateTime(backupSettings.lastBackupAt)}.` : "Ainda não existe uma cópia automática.";
-      status.textContent = `${message ? message + " " : ""}${folder} · ${last} Mantém ${backupSettings.retention} cópia${backupSettings.retention === 1 ? "" : "s"}${backupSettings.onClose ? " · cópia ao fechar ativa" : ""}. Estas cópias automáticas não são encriptadas.`;
+      status.textContent = `${message ? message + " " : ""}${folder} · ${last} Mantém ${backupSettings.retention} cópia${backupSettings.retention === 1 ? "" : "s"}${backupSettings.onClose ? " · cópia ao fechar ativa" : ""}. Cópias automáticas sem encriptação.`;
       status.title = backupSettings.directory || "";
     }
   }
@@ -783,7 +788,7 @@
       const encrypted = document.createElement('section');
       encrypted.id = 'encryptedBackupCard';
       encrypted.className = 'encrypted-backup-card';
-      encrypted.innerHTML = '<h3>Cópia encriptada opcional</h3><p>Exporta todos os espaços para um ficheiro .fpbackup protegido por frase-passe. A frase-passe não é guardada. As cópias automáticas continuam sem encriptação.</p><div class="encrypted-backup-actions"><button type="button" class="primary" id="saveEncryptedBackup">Guardar cópia encriptada</button><button type="button" class="secondary" id="restoreEncryptedBackup">Restaurar cópia encriptada</button></div>';
+      encrypted.innerHTML = '<h3>Cópia encriptada opcional</h3><p>Exporta todos os espaços para um ficheiro .fpbackup protegido por frase-passe.</p><div class="encrypted-backup-actions"><button type="button" class="primary" id="saveEncryptedBackup">Guardar cópia encriptada</button><button type="button" class="secondary" id="restoreEncryptedBackup">Restaurar cópia encriptada</button></div>';
       (document.getElementById('backupSettings')?.closest('article') || panel).append(encrypted);
       document.querySelector('#modal')?.addEventListener('close', eraseBackupPassphrases);
     }
@@ -833,6 +838,7 @@
         runNativeBackup(false, "saved");
       },
       lastForSpace: () => backupSettings?.lastBackupAt || "",
+      scheduleStatus: () => ({enabled: Boolean(backupSettings?.directory),frequency: backupSettings?.frequency,last: backupSettings?.lastBackupAt}),
     };
 
     refreshBackupUI();
@@ -897,18 +903,11 @@
     domainsP.className = "muted desktop-storage-meta";
     domainsP.textContent = `Fonte principal: SQLite · Leituras críticas: diretas · Contas ${info.storage?.domains?.accounts ?? 0} · Movimentos ${info.storage?.domains?.transactions ?? 0} · Categorias ${info.storage?.domains?.categories ?? 0} · Créditos ${info.storage?.domains?.debts ?? 0} · Recorrências ${info.storage?.domains?.recurring ?? 0}`;
 
-    const updateRow = document.createElement("div");
-    updateRow.className = "desktop-update-row";
-    const updateSpan = document.createElement("span");
-    updateSpan.id = "desktopUpdateStatus";
-    updateSpan.className = "muted";
-    updateRow.append(updateSpan);
-
     const diagHost = document.createElement("div");
     diagHost.className = "desktop-diagnostics-body";
     diagHost.id = "desktopDiagnosticsBody";
 
-    panel.append(versionP, storageP, domainsP, updateRow, diagHost);
+    panel.append(versionP, storageP, domainsP, diagHost);
     host.append(panel);
     [...grid.querySelectorAll("article.panel")]
       .filter((candidate) => candidate !== panel && candidate.querySelector(":scope > h2")?.textContent.trim() === "Aplicação desktop")
@@ -945,7 +944,9 @@
       else if (status.state === "failed-rolled-back") updateStatus.textContent = `Última atualização falhou e foi recuperada: ${status.error || "erro desconhecido"}.`;
       else if (status.state === "failed-rollback-error") updateStatus.textContent = `Falha na atualização e na recuperação. Reinstala a aplicação antes de continuar. ${status.rollbackError || status.error || ""}`;
       else if (String(status.state || "").startsWith("failed")) updateStatus.textContent = `Atualização não instalada: ${status.error || "erro desconhecido"}.`;
+      else if (status.state === 'installer-opened') updateStatus.textContent = `O instalador foi aberto para a versão ${status.toVersion}. Se cancelaste a instalação, podes voltar a tentar.`;
       else if (status.state === "installing" || status.state === "waiting-for-close") updateStatus.textContent = `Atualização ${status.toVersion || ""} ficou pendente; fecha totalmente a aplicação e volta a abrir.`;
+      updateStatus.hidden = !updateStatus.textContent;
     }
 
   }

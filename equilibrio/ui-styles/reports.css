@@ -120,3 +120,71 @@
 
 /* @order 9467 */
 @media(max-width:600px){#reportDesk .r-head {flex-direction:column;align-items:stretch;}#reportDesk .r-head>div {width:100%;min-width:0;}#reportDesk .r-head-actions {justify-content:flex-start;flex-wrap:wrap;}}
+/* @order 102750 */
+#reportDesk .r-no-baseline { color:var(--muted); font-size:11px; }
+/* @order 102751 */
+#reportDesk .r-account-explanation { margin:10px 0 14px; padding:8px 11px; border-radius:9px; }
+/* @order 102752 */
+#reportDesk .r-account-explanation summary { cursor:pointer; font-weight:650; }
+/* @order 102753 */
+#reportDesk .r-account-explanation dl { display:grid; gap:7px; margin:9px 0 1px; }
+/* @order 102754 */
+#reportDesk .r-account-explanation dd { margin:2px 0 0; color:var(--muted); }
+/* @order 102755 */
+#reportDesk .r-heat { --cell-tone:var(--c); background:color-mix(in srgb,var(--cell-tone) calc(var(--heat)*100%),var(--paper)); color:color-mix(in srgb,var(--cell-tone) 52%,var(--ink)); font-weight:700; font-variant-numeric:tabular-nums; }
+/* @order 102756 */
+#reportDesk .r-heat.is-refund { --cell-tone:var(--green); }
+/* @order 102757 */
+body.equilibrio-studio #modal:has(#reportDeskDrill) { width:min(1000px,calc(100% - 24px)) !important; max-width:calc(100% - 24px) !important; }
+/* @order 102758 */
+#reportDeskDrill .r-drill-summary { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 18px; margin-bottom:12px; }
+/* @order 102759 */
+#reportDeskDrill .r-drill-summary :is(p,ul) { margin:0; }
+/* @order 102760 */
+#reportDeskDrill .r-drill-summary ul { display:flex; flex-wrap:wrap; gap:7px; padding:0; list-style:none; }
+/* @order 102761 */
+#reportDeskDrill .r-drill-summary li { display:grid; gap:1px; padding:5px 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); }
+/* @order 102762 */
+#reportDeskDrill .r-drill-summary li span { color:var(--muted); font-size:11px; }
+/* @order 102763 */
+#reportDeskDrill .r-table-scroll { max-height:min(56vh,590px); overflow:auto; border:1px solid var(--line); border-radius:10px; scrollbar-gutter:stable; }
+/* @order 102764 */
+#reportDeskDrill .r-table { table-layout:fixed; }
+/* @order 102765 */
+#reportDeskDrill .r-table th { position:sticky; top:0; background:var(--paper); z-index:1; }
+/* @order 102766 */
+#reportDeskDrill .r-table :is(th,td) { padding:8px 9px; vertical-align:top; text-align:start; line-height:1.28; }
+/* @order 102767 */
+#reportDeskDrill .r-table th:first-child { width:95px; }
+/* @order 102768 */
+#reportDeskDrill .r-table th:last-child { width:106px; text-align:end; }
+/* @order 102769 */
+#reportDeskDrill .r-table td:is(:nth-child(2),:nth-child(3)) { white-space:normal; overflow-wrap:anywhere; }
+/* @order 102770 */
+#reportDeskDrill .r-table td:last-child { text-align:end; font-weight:700; font-variant-numeric:tabular-nums; }
+/* @order 102771 */
+#reportDeskDrill .r-table td small { display:block; margin-top:3px; color:var(--muted); }
+/* @order 102772 */
+#reportDeskDrill .r-in { color:color-mix(in srgb,var(--green) 76%,var(--ink)) !important; }
+/* @order 102773 */
+#reportDeskDrill .r-out-cell { color:color-mix(in srgb,var(--red) 76%,var(--ink)) !important; }
+/* @order 102774 */
+@media(max-width:600px){
+  #reportDeskDrill .r-table :is(th,td){padding:6px 4px;font-size:11px}
+  #reportDeskDrill .r-table th:first-child{width:63px}
+  #reportDeskDrill .r-table th:last-child{width:74px}
+  #reportDeskDrill .r-table td:last-child{white-space:normal;overflow-wrap:anywhere}
+}
+
+/* @order 103016 */
+#reportDesk .r-account-help { display:inline-flex; gap:7px; align-items:center; }
+/* @order 103017 */
+#reportDesk .r-account-help svg { width:16px; height:16px; }
+/* @order 103018 */
+#modal .r-account-explanation { display:grid; gap:11px; margin:0; }
+/* @order 103019 */
+#modal .r-account-explanation > div { background:var(--soft); border-radius:9px; padding:8px 11px; }
+/* @order 103020 */
+#modal .r-account-explanation :is(dt,dd) { margin:0; }
+/* @order 103021 */
+#modal .r-account-explanation dt { font-weight:750; }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob: data:; frame-src 'self' blob: data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob: data:; frame-src 'self' blob: data:; connect-src 'self' data: blob: https:; object-src 'none'; base-uri 'none'; form-action 'self'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#14213d" />
@@ -16,7 +16,7 @@
     <link rel="icon" href="Equilibrio.ico" />
       <link rel="stylesheet" href="ui.css" />
   </head>
-  <body data-build="1.0.46">
+  <body data-build="1.0.70">
     <a class="skip-link" href="#mainContent">Saltar para o conteúdo</a>
     <button type="button" id="menuBackdrop" aria-label="Fechar menu"></button>
     <div
@@ -93,7 +93,7 @@
           ↥ Importar extrato CSV
         </button>
         <button type="button" id="resetData" class="text-button danger">↻ Repor dados</button>
-        <div id="appBuildBadge" class="app-build-badge" title="Build em execução">v1.0.46</div>
+        <div id="appBuildBadge" class="app-build-badge" title="Build em execução">v1.0.70</div>
       </div>
     </aside>
     <main id="mainContent">
@@ -136,12 +136,12 @@
               <p>Visão geral da tua situação financeira</p>
             </div>
             <div class="summary-period-control" aria-label="Período do resumo">
-              <button type="button" id="summaryPrevMonth" class="summary-month-arrow" aria-label="Mês anterior">‹</button>
+              <button type="button" id="summaryPrevMonth" class="summary-month-arrow" aria-label="Mês anterior" data-page-icon="back">←</button>
               <label class="summary-month-picker-wrap">
                 <span aria-hidden="true">▣</span>
                 <select id="monthPicker" class="month-picker" aria-label="Mês a consultar"></select>
               </label>
-              <button type="button" id="summaryNextMonth" class="summary-month-arrow" aria-label="Mês seguinte">›</button>
+              <button type="button" id="summaryNextMonth" class="summary-month-arrow" aria-label="Mês seguinte" data-page-icon="forward">→</button>
             </div>
           </div>
 
@@ -213,22 +213,41 @@
       <section id="transactions" class="view movements-dashboard">
         <div class="movements-hero">
           <div class="movements-heading-line">
-          <div class="movements-title-block">
-            <h2>Movimentos</h2>
-            <p>Regista, filtra e organiza todas as tuas entradas e saídas.</p>
-          </div>
+            <div class="movements-title-block casa-pane-title">
+              <span class="casa-page-icon" data-page-icon="transfer"></span>
+              <h2>Movimentos</h2>
+            </div>
             <div class="movement-create-actions">
               <button type="button" class="primary movement-add-button" id="addTransaction2">+ Novo movimento</button>
               <button type="button" class="secondary movement-transfer-button" id="addTransfer2">↔ Transferir</button>
             </div>
           </div>
+          <div class="movement-kpi-grid movements-overview" role="group" aria-label="Resumo do período">
+            <article class="movement-kpi movement-kpi-income">
+              <span class="movement-kpi-icon" aria-hidden="true">↑</span>
+              <div><p>Entradas por receitas e reembolsos</p><strong id="movementIncomeKpi" class="amount">0,00 €</strong><small id="movementIncomeTrend">No período selecionado</small></div>
+            </article>
+            <article class="movement-kpi movement-kpi-expense">
+              <span class="movement-kpi-icon" aria-hidden="true">↓</span>
+              <div><p title="Despesas registadas, incluindo capital de créditos e antes de descontar reembolsos. As transferências e os ajustes ficam fora deste total.">Saídas por despesas</p><strong id="movementExpenseKpi" class="amount">0,00 €</strong><small id="movementExpenseTrend">No período selecionado</small></div>
+            </article>
+            <article class="movement-kpi movement-kpi-balance">
+              <span class="movement-kpi-icon" aria-hidden="true">=</span>
+              <div><p>Entradas menos saídas</p><strong id="movementNetKpi" class="amount">0,00 €</strong><small id="movementNetTrend">Sem transferências nem ajustes</small></div>
+            </article>
+            <article class="movement-kpi movement-kpi-review">
+              <span class="movement-kpi-icon" aria-hidden="true">◷</span>
+              <div><p>Por rever</p><strong id="movementReviewKpi">0 movimentos</strong><small>Aguardam a tua validação</small></div>
+            </article>
+          </div>
           <div class="movements-hero-actions">
             <div class="movement-period-group" role="group" aria-label="Período dos movimentos">
-            <div class="movements-period-control" aria-label="Período dos movimentos">
-              <span class="movements-period-icon" aria-hidden="true">▣</span>
-              <label class="movement-direct-month"><span>Mês</span><select id="movementMonthSelect" aria-label="Mês dos movimentos"></select></label><label class="movement-direct-year"><span>Ano</span><select id="movementYearSelect" aria-label="Ano dos movimentos"></select></label><strong id="movementsPeriodLabel" class="movement-period-status" aria-live="polite">—</strong>
-              <button type="button" class="movement-period-arrow" data-action="tx-month-prev" aria-label="Mês anterior">‹</button>
-              <button type="button" class="movement-period-arrow" data-action="tx-month-next" aria-label="Mês seguinte">›</button>
+              <div class="movements-period-control" aria-label="Período dos movimentos">
+                <button type="button" class="movement-period-arrow" data-action="tx-month-prev" aria-label="Mês anterior">‹</button>
+                <label class="movement-direct-month"><span>Mês</span><select id="movementMonthSelect" aria-label="Mês dos movimentos"></select></label><label class="movement-direct-year"><span>Ano</span><select id="movementYearSelect" aria-label="Ano dos movimentos"></select></label>
+                <button type="button" class="movement-period-arrow" data-action="tx-month-next" aria-label="Mês seguinte">›</button>
+              </div>
+              <strong id="movementsPeriodLabel" class="movement-period-status" aria-live="polite">—</strong>
             </div>
             <button type="button" id="movementHistoryToggle" class="movement-history-toggle" aria-pressed="false">Todo o histórico</button>
             <details id="movementDateOptions"><summary>Intervalo de datas</summary>
@@ -238,7 +257,6 @@
                 <button type="button" id="movementDateClear" class="movement-date-clear" title="Limpar intervalo" aria-label="Limpar filtro de datas">×</button>
               </div>
             </details>
-            </div>
             <div class="movement-type-tabs" role="group" aria-label="Filtrar movimentos por tipo">
               <button type="button" class="movement-type-tab active" data-tx-type-tab="all" aria-pressed="true">Todos</button>
               <button type="button" class="movement-type-tab" data-tx-type-tab="expense" aria-pressed="false">Despesas</button>
@@ -247,25 +265,6 @@
               <button type="button" class="movement-type-tab" data-tx-type-tab="recurring" aria-pressed="false">Recorrentes</button>
             </div>
           </div>
-        </div>
-
-        <div class="movement-kpi-grid" aria-label="Resumo do período">
-          <article class="movement-kpi movement-kpi-income">
-            <span class="movement-kpi-icon" aria-hidden="true">↑</span>
-            <div><p>Entradas por receitas e reembolsos</p><strong id="movementIncomeKpi">0,00 €</strong><small id="movementIncomeTrend">No período selecionado</small></div>
-          </article>
-          <article class="movement-kpi movement-kpi-expense">
-            <span class="movement-kpi-icon" aria-hidden="true">↓</span>
-            <div><p title="Despesas registadas, incluindo capital de créditos e antes de descontar reembolsos. As transferências e os ajustes ficam fora deste total.">Saídas por despesas</p><strong id="movementExpenseKpi">0,00 €</strong><small id="movementExpenseTrend">No período selecionado</small></div>
-          </article>
-          <article class="movement-kpi movement-kpi-balance">
-            <span class="movement-kpi-icon" aria-hidden="true">=</span>
-            <div><p>Entradas menos saídas</p><strong id="movementNetKpi">0,00 €</strong><small id="movementNetTrend">Sem transferências nem ajustes</small></div>
-          </article>
-          <article class="movement-kpi movement-kpi-review">
-            <span class="movement-kpi-icon" aria-hidden="true">◷</span>
-            <div><p>Por rever</p><strong id="movementReviewKpi">0 movimentos</strong><small>Aguardam a tua validação</small></div>
-          </article>
         </div>
 
         <div class="panel table-panel movements-workbench">
@@ -288,8 +287,8 @@
           <div class="movement-table-pane">
             <div class="movement-table-toolbar">
               <label class="movement-search-wrap" aria-label="Pesquisar movimentos">
-                <span aria-hidden="true">⌕</span>
-                <input id="searchTransactions" placeholder="Pesquisar movimentos…" />
+                <span data-page-icon="search" aria-hidden="true"></span>
+                <input id="searchTransactions" type="search" aria-label="Pesquisar movimentos" placeholder="Pesquisar movimentos…" />
               </label>
               <label class="movement-sort-wrap">Ordenar por
                 <select id="transactionSort" aria-label="Ordenar movimentos">
@@ -347,12 +346,24 @@
       </section>
       <section id="planner" class="view planner-agenda-view">
         <div class="section-head planner-agenda-head">
-          <div>
-            <p class="eyebrow">Planeamento</p>
-            <h2>Planeamento</h2>
-            <p>Organiza o mês e decide com confiança.</p>
+          <div class="casa-pane-title agenda-page-title">
+            <span class="casa-page-icon" data-page-icon="calendar"></span>
+            <h2>Agenda</h2>
           </div>
         </div>
+        <section id="agendaSummary" class="agenda-period-overview" aria-label="Resumo e previsão do mês">
+          <div class="approved-planning-metrics">
+            <div id="agendaMonthFacts"></div>
+            <article class="panel forecast planner-forecast-card">
+              <div class="planner-side-heading"><span aria-hidden="true">▥</span><p class="insight-label">Saldo previsto</p></div>
+              <strong id="forecastBalance" class="amount">€0,00</strong>
+              <p id="forecastHint">Com base nos movimentos recorrentes deste mês.</p>
+              <div class="forecast-rule"></div>
+              <div id="forecastItems"></div>
+            </article>
+          </div>
+        </section>
+        <div id="agendaPriorities" class="agenda-priorities" role="group" aria-label="Prazos da agenda"></div>
         <div id="plannerAgendaFilters" class="planner-agenda-filters"></div>
         <div class="planner-agenda-grid">
           <article class="panel planner-commitments-panel">
@@ -369,13 +380,6 @@
 
           </article>
           <aside class="planner-agenda-sidebar" aria-label="Resumo da agenda">
-            <article class="panel forecast planner-forecast-card">
-              <div class="planner-side-heading"><span aria-hidden="true">▥</span><p class="insight-label">Saldo previsto</p></div>
-              <strong id="forecastBalance">€0,00</strong>
-              <p id="forecastHint">Com base nos movimentos recorrentes deste mês.</p>
-              <div class="forecast-rule"></div>
-              <div id="forecastItems"></div>
-            </article>
             <article class="panel planner-insights-card">
               <div class="planner-side-heading"><span aria-hidden="true">◉</span><h3>Insights do mês</h3></div>
               <div id="plannerInsights"></div>
@@ -587,6 +591,9 @@
               </select>
             </label>
             <label class="sim-field sim-field-amount">Valor (€)<input id="simAmount" type="number" min="0" step="0.01" value="500" /></label>
+            <label>Conta da decisão<select id="simAccount"><option value="">Escolher conta</option></select></label>
+            <label>Data da decisão<input id="simDecisionDate" type="date" /></label>
+            <label>Margem nesta conta (€)<input id="simAccountMargin" type="number" min="0" step="0.01" /></label>
             <label class="sim-field sim-field-horizon">Horizonte (meses)<input id="simMonths" type="number" min="1" max="120" value="12" /></label>
             <label class="sim-field sim-field-income-direction">Variação do rendimento
               <select id="simIncomeDirection"><option value="increase">Aumenta</option><option value="decrease">Diminui</option></select>
@@ -605,7 +612,6 @@
         </article>
       </section>
       <section id="casaHome" class="view casa-view"></section>
-      <section id="casaPurchases" class="view casa-view"></section>
       <section id="casaShopping" class="view casa-view"></section>
       <section id="casaProducts" class="view casa-view"></section>
       <section id="casaStock" class="view casa-view"></section>
@@ -670,17 +676,21 @@
             </button>
           </article>
           <article class="panel">
-            <h2>Exportação e restauro</h2>
-            <p id="storageInfo"></p>
-            <p>
-              Os dados pertencem ao Espaço Financeiro atual. Mantém uma cópia
-              de segurança fora da aplicação para poderes recuperar tudo se necessário.
-            </p>
+            <h2>Cópias manuais</h2>
             <div class="settings-data-command-grid">
               <button type="button" class="settings-command primary" id="backupSettings"><span>Exportar este espaço</span><small>Guardar em JSON</small></button>
-              <button type="button" class="settings-command secondary" id="restoreSettings"><span>Abrir cópia JSON</span><small>Escolher como recuperar os dados</small></button>
-              <button type="button" class="settings-command secondary" id="rawBackup"><span>Dados originais</span><small>Exportação técnica para diagnóstico</small></button>
             </div>
+          </article>
+          <article class="panel" id="settingsRestoreCard">
+            <h2>Restauro</h2>
+            <div class="settings-data-command-grid">
+              <button type="button" class="settings-command secondary" id="restoreSettings"><span>Abrir cópia JSON</span><small>Escolher como recuperar os dados</small></button>
+            </div>
+            <details class="workflow-detail">
+              <summary>Diagnóstico técnico</summary>
+              <p id="storageInfo"></p>
+              <button type="button" class="settings-command secondary" id="rawBackup"><span>Dados originais</span><small>Exportação técnica para diagnóstico</small></button>
+            </details>
           </article>
           <article class="panel settings-reset-panel">
             <details>

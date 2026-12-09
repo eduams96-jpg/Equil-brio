@@ -1,11 +1,14 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),os=require('node:os');
 const P=require('../shared/protocol.cjs'),{Association}=require('../shared/association.cjs'),{Client}=require('../shared/client.cjs'),{SqliteStore}=require('./sqlite-store.cjs'),{createService}=require('./service.cjs');
-const root=path.resolve(__dirname,'../profiles/pairing-tests',P.id());
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'equilibrio-mobile-pairing-'));
+test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
 async function setup(t){
  const folder=path.join(root,P.id());fs.mkdirSync(folder,{recursive:true});let clock=Date.now();
  const ctx={folder,file:path.join(folder,'server.db'),options:{now:()=>clock},advance:ms=>{clock+=ms;}};
- ctx.service=createService(ctx.file,ctx.options);ctx.url=await ctx.service.listen();
+ ctx.service=createService(ctx.file,ctx.options);
+ t.after(async()=>{try{ctx.store?.close();}finally{await ctx.service.close();}});
+ ctx.url=await ctx.service.listen();
  ctx.store=new SqliteStore(path.join(folder,'client.db'),P.offlineFixture());
  let saved=null,failKind=null;
  ctx.vault={read:async()=>saved?P.copy(saved):null,write:async value=>{if(value.kind===failKind){failKind=null;throw Error('Injected vault commit failure');}saved=P.copy(value);},clear:async()=>{saved=null;},fail:kind=>{failKind=kind;}};
@@ -13,7 +16,7 @@ async function setup(t){
  ctx.association=new Association(ctx.store,ctx.vault,(...args)=>ctx.raw(...args));
  ctx.input=approval=>({protocolVersion:1,serverId:approval.serverId,epoch:approval.epoch,code:approval.code,requestId:P.id(),credential:crypto.randomBytes(32).toString('hex')});
  ctx.claim=input=>ctx.raw(ctx.url,'POST','/api/v1/pair/claim',input);
- t.after(async()=>{ctx.store.close();await ctx.service.close();});return ctx;
+ return ctx;
 }
 test('Apenas código aprovado concede os espaços escolhidos; código e credencial não ficam em claro no servidor',async t=>{
  const x=await setup(t),approval=x.service.approvePairing({name:'Android',grants:['casa']}),input=x.input(approval);

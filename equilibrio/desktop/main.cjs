@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, dialog, ipcMain, session } = require('electron');
+const { app, BrowserWindow, shell, dialog, ipcMain, session, safeStorage } = require('electron');
 const path = require('node:path');
 const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
@@ -38,9 +38,12 @@ const { CURRENT_DB_SCHEMA_VERSION } = require('./schema-migrations.cjs');
 const { createSqliteStorage } = require('./storage-sqlite.cjs');
 const { createDataService } = require('./data-service.cjs');
 const { readAndValidatePackage, stageUpdate, launchDetachedHelper, readUpdateStatus, clearUpdateStatus } = require('./manual-updater.cjs');
+const { stageInstallerUpdate, resolveInstallerStatus, removeStagedInstaller } = require('./installer-update.cjs');
 const { isValidJsonText, resolveBackupText } = require('./snapshot-backup.cjs');
 const { writeVerifiedAtomic } = require('./verified-backup.cjs');
 const { prepareRestoreText } = require('./restore-validation.cjs');
+const { consultContinentePrice } = require('./continente-price.cjs');
+const { createGoogleCalendar } = require('./google-calendar.cjs');
 
 // v0.39.5: prefer software rendering over Chromium GPU compositing. On some
 // Windows drivers the previous accelerated path caused visible flicker while
@@ -549,6 +552,31 @@ async function runWindowDialog(fn) {
 }
 
 const trustedIpc = createTrustedIpc(ipcMain, (event) => Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame && isInternalUrl(event.senderFrame.url)));
+let priceConsulting = false;
+trustedIpc.handle('financas:continente:price', async (_event, link) => {
+  if (typeof link !== 'string' || link.length > 2048) throw Error('Link de produto inválido.');
+  if (priceConsulting) throw Error('Espera que a consulta atual termine.');
+  priceConsulting = true;
+  try { return await consultContinentePrice(link); }
+  finally { priceConsulting = false; }
+});
+const googleCalendar = createGoogleCalendar(persistentUserData, { safeStorage, openBrowser: url => shell.openExternal(url) });
+trustedIpc.handle('financas:calendar:status', () => googleCalendar.status());
+trustedIpc.handle('financas:calendar:configure', async () => {
+  const { canceled,filePaths } = await dialog.showOpenDialog(mainWindow,{
+    title:'Credenciais Google Calendar',properties:['openFile'],filters:[{name:'Credenciais JSON',extensions:['json']}],
+  });
+  if(canceled||!filePaths[0])return null;
+  const input = await fs.open(filePaths[0],'r');
+  try {
+    const bytes=Buffer.alloc(32769),{bytesRead}=await input.read(bytes);
+    if(bytesRead===bytes.length)throw Error('O ficheiro de credenciais é demasiado grande.');
+    return await googleCalendar.configure(bytes.subarray(0,bytesRead).toString('utf8'));
+  }finally{await input.close();}
+});
+trustedIpc.handle('financas:calendar:connect', () => googleCalendar.connect());
+trustedIpc.handle('financas:calendar:disconnect', () => googleCalendar.disconnect());
+trustedIpc.handle('financas:calendar:sync', (_event, { space,rows,reminder }={}) => googleCalendar.sync(space,rows,reminder));
 trustedIpc.on('financas:confirm', (event, message) => {
   if (typeof message !== 'string' || message.length > 4000) { event.returnValue = false; return; }
   let confirmed = false;
@@ -740,6 +768,21 @@ trustedIpc.handle('financas:attachment:save', async (_event, attachment = {}) =>
   await fs.writeFile(result.filePath, buffer);
   return { canceled: false, filePath: result.filePath };
 });
+trustedIpc.handle('financas:shopping:save-pdf', async event => {
+  const prepared = await event.sender.executeJavaScript(
+    "document.body.classList.contains('printing-shopping') && Boolean(document.getElementById('shoppingPrint'))",
+  );
+  if (!prepared) throw Error('A lista de compras para exportar não está disponível.');
+  const pdf = await event.sender.printToPDF({ pageSize: 'A4', preferCSSPageSize: true, printBackground: true });
+  const result = await runWindowDialog(() => dialog.showSaveDialog(mainWindow, {
+    title: 'Guardar lista de compras',
+    defaultPath: 'Lista-de-compras.pdf',
+    filters: [{ name: 'Documento PDF', extensions: ['pdf'] }],
+  }));
+  if (result.canceled || !result.filePath) return { canceled: true };
+  await fs.writeFile(result.filePath, pdf);
+  return { canceled: false };
+});
 trustedIpc.on('financas:snapshot:update', (_event, content) => {
   if (isValidJsonText(content)) latestSnapshot = content;
   else if (typeof content === 'string' && content.trim()) console.warn('Snapshot Desktop inválido recebido; a cópia será reconstruída diretamente do SQLite.');
@@ -910,23 +953,78 @@ trustedIpc.on('financas:data:entity-delete-sync', (event, payload = {}) => {
   }
 });
 
-trustedIpc.handle('financas:update:status', async () => readUpdateStatus(app.getPath('userData')));
+async function currentUpdateStatus() {
+  const profile = app.getPath('userData');
+  const previous = await readUpdateStatus(profile);
+  const status = resolveInstallerStatus(previous, APP_VERSION);
+  if (status !== previous) await removeStagedInstaller(profile, previous);
+  return status;
+}
+
+async function installWindowsRelease(event, filePath) {
+  const installDirectory = path.dirname(app.getPath('exe'));
+  if (process.platform !== 'win32' || !app.isPackaged || !fsSync.existsSync(path.join(installDirectory, 'Uninstall Equilibrio.exe'))) {
+    throw Error('Abre o Equilíbrio pelo menu Iniciar para instalar a atualização. O ficheiro destina-se à instalação Windows.');
+  }
+  const profile = app.getPath('userData');
+  if (fsSync.existsSync(path.join(profile, 'update-pending.json'))) throw Error('Já existe uma atualização pendente.');
+  const staged = await stageInstallerUpdate(filePath, profile, APP_VERSION);
+  const installer = path.basename(staged.installerPath);
+  let launched = false;
+  try {
+    const answer = await dialog.showMessageBox(mainWindow, {
+      type: 'question', title: 'Atualizar Equilíbrio', buttons: ['Instalar', 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true,
+      message: `Atualizar da versão ${APP_VERSION} para ${staged.version}?`,
+      detail: 'O ficheiro foi verificado. Vamos guardar uma cópia de segurança dos teus dados e abrir o instalador do Windows. Quando terminar, volta a abrir o Equilíbrio.',
+    });
+    if (answer.response !== 0) return null;
+    const form = await event.sender.executeJavaScript('window.FormSession?.status?.()');
+    if (form?.dirty || form?.busy || closingAfterBackup) throw Error('Guarda as alterações e conclui as operações abertas antes de atualizar.');
+    mainWindow.setEnabled(false);
+    const backupPath = await prepareSafetyBackup('', { kind: 'pre-update', reason: `pre-update-${APP_VERSION}-to-${staged.version}` });
+    const previous = await readUpdateStatus(profile);
+    const status = { state: 'installer-opened', fromVersion: APP_VERSION, toVersion: staged.version, installer, at: new Date().toISOString() };
+    const statusPath = path.join(profile, 'update-status.json');
+    await writeVerifiedAtomic(statusPath, JSON.stringify(status));
+    try {
+      const error = await shell.openPath(staged.installerPath);
+      if (error) throw Error(error);
+      launched = true;
+    } catch {
+      const error = 'O instalador não abriu. Confirma o pedido do Windows ou volta a tentar.';
+      await writeVerifiedAtomic(statusPath, JSON.stringify({ ...status, state: 'failed-before-install', error }));
+      throw Error(error);
+    }
+    updateInstallPending = true;
+    await removeStagedInstaller(profile, previous);
+    setTimeout(() => app.quit(), 450);
+    return { ok: true, installerOpened: true, toVersion: staged.version, backupPath, closing: true };
+  } finally {
+    if (!launched) {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setEnabled(true);
+      await removeStagedInstaller(profile, { installer });
+    }
+  }
+}
+
+trustedIpc.handle('financas:update:status', currentUpdateStatus);
 trustedIpc.handle('financas:update:status-clear', async () => {
   await clearUpdateStatus(app.getPath('userData'));
   return true;
 });
-trustedIpc.handle('financas:update:install-file', async () => {
+trustedIpc.handle('financas:update:install-file', async event => {
   if (updateDialogBusy || updateInstallPending) throw new Error('Já existe uma atualização em curso.');
   updateDialogBusy = true;
   try {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Instalar atualização do Finanças Pessoais',
+    title: 'Escolher atualização do Equilíbrio',
     properties: ['openFile'],
-    filters: [{ name: 'Atualização Finanças Pessoais', extensions: ['fpupdate'] }],
+    filters: [{ name: 'Atualizações do Equilíbrio', extensions: ['equpdate', 'fpupdate'] }],
   });
   if (result.canceled || !result.filePaths?.[0]) return null;
 
   const filePath = result.filePaths[0];
+  if (path.extname(filePath).toLowerCase() === '.equpdate') return await installWindowsRelease(event, filePath);
   const updateSchemaVersion = sqliteStorage?.info?.().dbSchemaVersion ?? (sqliteStorage ? CURRENT_DB_SCHEMA_VERSION : 0);
   const { pkg, validated } = await readAndValidatePackage(filePath, {
     currentVersion: APP_VERSION,
@@ -988,7 +1086,7 @@ trustedIpc.handle('financas:app-info', async () => {
     lastWriteAt: '',
     migratedAt: '',
   };
-  const updateStatus = await readUpdateStatus(app.getPath('userData'));
+  const updateStatus = await currentUpdateStatus();
   return {
     appVersion: APP_VERSION,
     displayVersion: APP_DISPLAY_VERSION,

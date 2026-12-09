@@ -36,6 +36,7 @@ async function main(){
   const submit=()=>page.locator('#modalContent [type=submit]').click();
   const text=()=>page.locator('#formTitle').textContent();
   await go('transactions');
+  await page.locator('#transactions .advanced-search > details > summary').click();
   await page.locator('#movementAccountFilters').getByRole('button',{name:/Cartão Refeição/}).click();
   await page.locator('#addTransaction2').click();
   const account=page.locator('#modalContent [name=account]');

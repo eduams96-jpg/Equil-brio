@@ -64,7 +64,7 @@ test('as preferências de avisos do PC vêm do ledger, só para leitura', () => 
   assert.ok(!/<input[^>]*name="(enabled|days)/.test(html));
   // por defeito (sem configuração) usa os valores do PC
   const byDefault = definicoes.render(ctx(demo()));
-  assert.ok(byDefault.includes('30 dias') && byDefault.includes('45 dias') && byDefault.includes('14 dias'));
+  assert.ok(byDefault.includes('30 dias') && byDefault.includes('45 dias') && !byDefault.includes('Alimentos'));
 });
 
 test('a versão aparece quando conhecida e o texto é escapado', () => {

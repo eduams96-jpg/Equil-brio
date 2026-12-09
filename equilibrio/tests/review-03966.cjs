@@ -11,6 +11,48 @@ test('Revisão: fecho é explícito, bloqueia CRUD e reabertura permite corrigir
 test('Revisão: pendências anteriores bloqueiam fecho; posteriores pertencem a outro período',()=>{const d=ledger();P.reconcile(d,'a','2026-08-31',1000);d.pendingImports=[{date:'2026-09-01'}];assert.equal(R.monthReview(d,'2026-08').ready,true);d.pendingImports.push({date:'2026-07-01'});assert.equal(R.monthReview(d,'2026-08').ready,false);d.pendingImports=[];F.importTransaction(d,{id:'trf',date:'2026-08-02',type:'expense',account:'Banco',amount:10,description:'TRF',category:'Transferências'},{reconcile:false});assert.equal(R.monthReview(d,'2026-08').transfers.length,1);});
 test('Revisão: não fecha meses futuros, sem contas ou com conta arquivada ainda relevante',()=>{const d=ledger();assert.equal(R.monthReview(d,'2099-01').ready,false);d.accounts[0].archived=true;assert.equal(R.monthReview(d,'2026-08').accounts.length,1);d.accounts=[];assert.equal(R.monthReview(d,'2026-08').ready,false);assert.throws(()=>R.monthReview(d,'2026-13'),/válido/);});
 
+test('Revisão: acerta vários saldos no fecho e preserva os totais de receitas e despesas',()=>{
+  const d=ledger(),month='2026-08',date='2026-08-31';
+  d.accounts.push({id:'s',name:'Poupança',type:'Banco',balance:300,openingBalance:300});
+  purchase(d);
+  P.reconcile(d,'a',date,870);
+  const entered=new Map([['s',320]]),review=R.monthReview(d,month),plan=R.monthClosePlan(review,entered);
+  assert.equal(review.ready,false);
+  assert.equal(plan.ready,true);
+  assert.deepEqual(plan.adjustments.map(a=>[a.id,a.expected,a.actual,a.difference]),[['a',900,870,-30],['s',300,320,20]]);
+  const before=JSON.stringify(d);
+  assert.throws(()=>R.closeMonthWithBalances(d,plan,new Map([['s',310]]),P),/saldos mudaram/);
+  assert.equal(JSON.stringify(d),before);
+
+  R.closeMonthWithBalances(d,plan,entered,P);
+  assert.deepEqual(d.closedMonths,[month]);
+  assert.deepEqual(d.accounts.map(a=>F.balanceAt(d,a,'2026-09-01')),[870,320]);
+  assert.deepEqual(F.totals(d,month),{income:0,expense:100,balance:1190});
+  assert.deepEqual(R.monthReview(d,month).adjustments,{count:2,net:-10});
+  assert.equal(R.monthReview(d,month).confirmed,2);
+  assert.equal(R.monthReview(d,'2026-09').adjustments.count,0);
+  R.setMonthClosed(d,month,false,P);
+  R.closeMonthWithBalances(d,R.monthClosePlan(R.monthReview(d,month)),new Map(),P);
+  assert.equal(d.transactions.filter(t=>t.type==='adjustment').length,2);
+});
+
+test('Revisão: o acerto respeita as restantes pendências e guarda o fecho de forma atómica',()=>{
+  const d=ledger(),month='2026-08',entered=new Map([['a',980]]);
+  d.budgets=[{category:'Casa',limit:200}];
+  const plan=R.monthClosePlan(R.monthReview(d,month),entered);
+  assert.equal(plan.ready,true);
+  d.pendingImports=[{date:'2026-08-20'}];
+  const blocked=JSON.stringify(d);
+  assert.throws(()=>R.closeMonthWithBalances(d,plan,entered,P),/importado/);
+  assert.equal(JSON.stringify(d),blocked);
+  d.pendingImports=[];
+  const before=JSON.stringify(d);
+  assert.throws(()=>R.closeMonthWithBalances(d,plan,entered,{...P,budgetAt(){throw Error('Falha de orçamento');}}),/Falha de orçamento/);
+  assert.equal(JSON.stringify(d),before);
+  R.closeMonthWithBalances(d,plan,entered,P);
+  assert.equal(d.budgets[0].frozen[month].available,200);
+});
+
 test('Revisão: o fecho recusa linhas de extrato pendentes no próprio mês', () => {
   const d = ledger();
   purchase(d);

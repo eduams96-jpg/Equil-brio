@@ -39,7 +39,8 @@ const F=require('../finance.js'),{createSqliteStorage}=require('../desktop/stora
   }
   if(revision(financasDesktop.desktopVersion)>=78)commit(()=>{data.receiptRules=[{id:'native-rule',kind:'category',name:'Artigo nativo',merchant:'Mercado nativo',category:'Casa / Limpeza',enabled:true,excludedMerchants:[]}];data.transactions.find(t=>t.id===splitId).receiptText='Texto nativo: detergente 888777666';});
   const saved=DesktopPersistence.readSpace('main').data;
-  await financasDesktop.setBackupSettings({directory:backupDir,onClose:false});
+  if((await financasDesktop.chooseBackupDirectory()).directory!==backupDir)throw Error('Pasta de cópias não foi guardada');
+  await financasDesktop.setBackupSettings({onClose:false});
   const backup=await financasDesktop.runBackup('{"stale":true}',{force:true});
   const encrypted=await financasDesktop.saveEncryptedBackup('test.fpbackup','{"stale":true}','frase de teste permanente 03952');
   let invalidRestoreRejected=false;
@@ -51,7 +52,7 @@ const F=require('../finance.js'),{createSqliteStorage}=require('../desktop/stora
   const confirmReplacement=document.querySelector('[name=confirmReplaceSpace]');if(confirmReplacement)confirmReplacement.checked=true;
   document.querySelector('#modalForm').requestSubmit();
   const restored=DesktopPersistence.readSpace('main').data;
-  await financasDesktop.setBackupSettings({directory:blocked});
+  if((await financasDesktop.chooseBackupDirectory()).directory!==blocked)throw Error('Pasta de ensaio indisponível não foi configurada');
   const fallback=await financasDesktop.runBackup('',{force:true});
   return {nativeReceipt,splitNotes,splitId,first,second,pending,saved,backup,encrypted,invalidRestoreRejected,changed,restoreDialogOpen,restored,fallback,version:financasDesktop.desktopVersion};
  };
@@ -61,7 +62,8 @@ const F=require('../finance.js'),{createSqliteStorage}=require('../desktop/stora
  "const fs=require('fs');const {app,BrowserWindow,dialog}=require('electron');",
   'app.setPath("appData",'+JSON.stringify(dir)+');BrowserWindow.prototype.show=function(){};BrowserWindow.prototype.maximize=function(){};',
   'dialog.showSaveDialog=async()=>({canceled:false,filePath:'+JSON.stringify(path.join(dir,'sealed.fpbackup'))+'});',
-  'dialog.showOpenDialog=async()=>({canceled:false,filePaths:[require("path").join('+JSON.stringify(path.join(dir,'Cópias €'))+',fs.readdirSync('+JSON.stringify(path.join(dir,'Cópias €'))+').filter(f=>f.endsWith(".json"))[0])]});',
+  'let folderChoice=0;const backupFolder='+JSON.stringify(path.join(dir,'Cópias €'))+';',
+  'dialog.showOpenDialog=async(_win,options)=>({canceled:false,filePaths:[options.properties.includes("openDirectory")?(folderChoice++===0?backupFolder:'+JSON.stringify(blocked)+'):require("path").join(backupFolder,fs.readdirSync(backupFolder).find(f=>f.endsWith(".json")))]});',
  'let phase=0,result;console.log("test-main-ready");',
  "app.on('browser-window-created',(_,win)=>win.webContents.on('did-finish-load',async()=>{try{",
  'if(phase===0){console.log("test-renderer-ready");phase=1;result=await win.webContents.executeJavaScript('+JSON.stringify(code)+');win.reload();}',
