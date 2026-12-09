@@ -1,12 +1,13 @@
 # Estado do projeto Equilíbrio
 
 > O «cérebro» do projeto. É atualizado no fim de cada ronda de trabalho.
-> Última atualização em **25/11/2026** (ronda 1.0.46).
+> Última atualização em **09/12/2026** (ronda 1.0.70).
 
 ## Versões e validação
 
 | Área | Estado |
 |---|---|
+| Windows, versão estável | **1.0.70**. Instalador completo e atualização assinada `.equpdate`. [Ficheiros da versão](https://github.com/eduams96-jpg/Equil-brio/releases/tag/v1.0.70) · [Validação da 1.0.70](docs/VALIDACAO-1.0.70.md) |
 | Windows, entrega 1.0.46 | **1.0.46** — instalador completo `Equilibrio-Setup-1.0.46.exe` (instala de raiz ou por cima da 1.0.45, mantendo os dados em AppData). Planos e Decisões redesenhados (herói ao estilo da Cobertura, cartões por plano, quatro ferramentas de decisão), Agenda com «Saltar este mês» e «Repor», setas do Resumo centradas, «Comparação detalhada» removida, conclusões do mês compactas, cores nos Relatórios, menu «…» sem sombra difusa, «Ações» alinhado e aviso claro ao criar movimento a partir do extrato. **757/757** testes unitários e 7 ensaios de interface atualizados a passar. |
 | Windows, entrega 1.0.45 | **1.0.45** em `D:\Equilibrio\Entrega-v1.0.45` (`Equilibrio-Atualizar-v1.0.45.exe`, atualização 1.0.44 → 1.0.45). Revisão final de 25/11: Dados deixou de ficar espremido numa coluna, a separação de lojas combinadas já não apaga preços, a divisão de compras responde a Enter e Escape, e o tema claro ficou legível. **757/757** testes. Ensaiado sobre uma cópia da instalação, com reversão; a instalação real continuava em 1.0.44 no fim da revisão. |
 | Windows, fonte anterior | **1.0.43** empacotada em `D:\Equilibrio\Entrega-v1.0.43-20261124` (`Equilibrio-Setup-1.0.43.exe`, `Equilibrio-Atualizar-v1.0.43.exe`, `Equilibrio-v1.0.43-Windows-x64.zip`), com SQLite/IPC/updater reforçados, segurança frontend (CSP, escaping, PDF sandbox), desempenho de DOM/pesquisa e **750/750** testes unitários a passar. |
