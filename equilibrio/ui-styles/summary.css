@@ -2117,16 +2117,18 @@ body[data-theme="dark"] #monthlyReviewBody td.negative{color:#ffadb6!important}
 /* @order 6030 */
 #summaryBalanceChart .summary-line-point {stroke:var(--paper);stroke-width:2;}
 /* @order 6031 */
-.summary-chart-grid {grid-template-columns:1.15fr 1fr 1fr!important;gap:16px!important;}
+body.equilibrio-studio #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important;
+}
 /* @order 6032 */
 .summary-chart-grid > .summary-panel {padding:20px!important;min-width:0!important;}
 /* @order 6033 */
 @media(max-width:1280px) {
-  #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+  body.equilibrio-studio #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
 }
 /* @order 6034 */
 @media(max-width:1000px) {
-  #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {grid-template-columns:minmax(0,1fr)!important;}
+  body.equilibrio-studio #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {grid-template-columns:minmax(0,1fr)!important;}
 }
 /* @order 6900 */
 .summary-expense-explanation{margin:12px 0 0;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere;}

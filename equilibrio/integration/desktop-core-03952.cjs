@@ -12,6 +12,18 @@ const F=require('../finance.js'),{createSqliteStorage}=require('../desktop/stora
   if(window.CompleteUI&&!window.CompleteUI.canWrite())throw Error('Editor não ficou pronto após a aquisição assíncrona do acesso exclusivo.');
 
   const revision=v=>{const [a,b,c]=v.split('.').map(Number);return a>0||b>39?Infinity:b===39?c:-1;};
+  if(revision(financasDesktop.desktopVersion)>=70){
+   const legacy=DesktopPersistence.readSpace('main');
+   if(Object.hasOwn(legacy.data,'providerIcons'))throw Error('O ensaio perdeu o estado antigo antes de testar a renomeação.');
+   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+   document.querySelector('#settingsRenameSpace').click();
+   document.querySelector('#modal [name=name]').value='Principal do ensaio';
+   document.querySelector('#modalForm').requestSubmit();
+   for(let i=0;i<80&&document.querySelector('#modal').open&&document.querySelector('#formError').hidden;i++)await new Promise(r=>setTimeout(r,25));
+   const renamed=DesktopPersistence.readSpace('main');
+   if(renamed.name!=='Principal do ensaio'||renamed.data.accounts[0].balance!==legacy.data.accounts[0].balance)
+    throw Error(document.querySelector('#formError')?.textContent||'Renomear um espaço antigo alterou o saldo ou falhou.');
+  }
   const make=(id,type,account)=>({id,type,account,description:'TRF',category:'Transferências',amount:250,date:'2026-09-01'});
   if(financasDesktop.writeDraft){const beforeDraft=JSON.stringify(data),draft={format:1,space:'native-test',kind:'movement',savedAt:new Date().toISOString(),fields:[{name:'description',value:'Rascunho nativo',checked:false}],payload:{split:{enabled:true,parts:[{category:'Casa',amount:1,note:'Preservar'}]}}};if(financasDesktop.writeDraft('native-test',draft)!==true)throw Error('Rascunho nativo não foi guardado');if(financasDesktop.readDraft('native-test').fields[0].value!=='Rascunho nativo'||financasDesktop.readDraft('another-test')!==null)throw Error('Rascunhos não estão isolados');if(JSON.stringify(data)!==beforeDraft)throw Error('Rascunho alterou ledger');if(financasDesktop.writeDraft('other',draft)?.error===undefined)throw Error('IPC aceitou espaço incompatível');financasDesktop.removeDraft('native-test');if(financasDesktop.readDraft('native-test')!==null)throw Error('Rascunho não eliminado');}
   if (window.PracticalFinance) commit(()=>{const s=PracticalFinance.writable(data);s.events.push({id:'native-event',title:'Teste nativo',date:'2026-09-01',note:'Preservar no backup',includeInExports:false});s.captures.push({id:'native-capture',date:'2026-09-01',amount:12,description:'Recibo',note:'',status:'pending'});const e=PracticalFinance.saveEquipment(data,{name:'Máquina nativa',date:'2099-01-01',cost:600,notes:''});PracticalFinance.scheduleEquipment(data,e.id,'Millennium');PracticalFinance.writable(data).rules.push({id:'native-rule',match:'digi',category:'Telecomunicações',exceptions:[],active:true});PracticalFinance.writable(data).autonomy={accountIds:['m'],protectedFunds:0,retainedIncome:0,essentials:[{category:'Essenciais',monthly:1000,reduction:0}],extraordinary:0,extraordinaryMonth:1};});
@@ -57,6 +69,11 @@ const F=require('../finance.js'),{createSqliteStorage}=require('../desktop/stora
   return {nativeReceipt,splitNotes,splitId,first,second,pending,saved,backup,encrypted,invalidRestoreRejected,changed,restoreDialogOpen,restored,fallback,version:financasDesktop.desktopVersion};
  };
  const code='('+exercise.toString()+')('+JSON.stringify(path.join(dir,'Cópias €'))+','+JSON.stringify(blocked)+')';
+ const seedLegacy = require('./_version.cjs').revision()>=70 ? [
+  "await win.webContents.executeJavaScript('new Promise(resolve=>{const before=Date.now();const tick=()=>window.CompleteUI?.canWrite()||Date.now()-before>5000?resolve():setTimeout(tick,25);tick();})');",
+  "const {DatabaseSync}=require('node:sqlite');const fixture=new DatabaseSync("+JSON.stringify(path.join(profile,'financas.db'))+");",
+  "try{const {remainder_json}=fixture.prepare(\"SELECT remainder_json FROM spaces WHERE id='main'\").get();const legacy=JSON.parse(remainder_json);delete legacy.providerIcons;fixture.prepare(\"UPDATE spaces SET remainder_json=? WHERE id='main'\").run(JSON.stringify(legacy));}finally{fixture.close();}",
+ ].join('') : '';
  const launcher=path.join(dir,'launch.cjs');
  fs.writeFileSync(launcher,[
  "const fs=require('fs');const {app,BrowserWindow,dialog}=require('electron');",
@@ -66,7 +83,7 @@ const F=require('../finance.js'),{createSqliteStorage}=require('../desktop/stora
   'dialog.showOpenDialog=async(_win,options)=>({canceled:false,filePaths:[options.properties.includes("openDirectory")?(folderChoice++===0?backupFolder:'+JSON.stringify(blocked)+'):require("path").join(backupFolder,fs.readdirSync(backupFolder).find(f=>f.endsWith(".json")))]});',
  'let phase=0,result;console.log("test-main-ready");',
  "app.on('browser-window-created',(_,win)=>win.webContents.on('did-finish-load',async()=>{try{",
- 'if(phase===0){console.log("test-renderer-ready");phase=1;result=await win.webContents.executeJavaScript('+JSON.stringify(code)+');win.reload();}',
+ 'if(phase===0){console.log("test-renderer-ready");phase=1;'+seedLegacy+'result=await win.webContents.executeJavaScript('+JSON.stringify(code)+');win.reload();}',
  "else{result.reloaded=await win.webContents.executeJavaScript('data.accounts.map(a=>a.balance)');result.reloadedSplits=await win.webContents.executeJavaScript('data.transactions.find(t=>t.description===\"Compra nativa repartida\")?.splits');fs.writeFileSync("+JSON.stringify(resultPath)+',JSON.stringify(result));app.exit(0);}',
  '}catch(e){fs.writeFileSync('+JSON.stringify(resultPath)+',JSON.stringify({error:e.stack}));app.exit(1);}}));',
  'require('+JSON.stringify(path.resolve(process.env.APP_TEST_ROOT||path.join(__dirname,'..'),'desktop/main.cjs'))+');'
@@ -87,5 +104,5 @@ const F=require('../finance.js'),{createSqliteStorage}=require('../desktop/stora
   assert.equal(decrypted.spaces[0].data.transactions.length,r.splitNotes?2:1);assert.equal(r.invalidRestoreRejected,true);assert.equal(r.changed,true);assert.equal(r.restoreDialogOpen,true);assert.equal(r.restored.transactions.length,r.splitNotes?2:1);assert.deepEqual(r.restored.accounts.map(a=>a.balance),r.splitNotes?[4730,250]:[4750,250]);
   const out=path.resolve(__dirname,'../../audit/product-03952');fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'desktop.json'),JSON.stringify({ok:true,version:r.version,ipcCommit:true,reload:true,truncatedMirror:true,backupFromSqlite:true,encryptedFromSqlite:true,restoreThroughUI:true,invalidRestoreRejected:true,blockedDirectoryFallback:true},null,2));
   console.log('Electron real: migração, IPC, transferência, recarga, JSON truncado e fallback de backup OK.');
- }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+ }finally{await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:12,retryDelay:200});}
 })().catch(e=>{console.error(e);process.exitCode=1;});

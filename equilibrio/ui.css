@@ -18646,13 +18646,15 @@ body:is([data-current-view="planner"],[data-current-view="plansHub"],[data-curre
 #summaryBalanceChart .summary-plot-svg {display:block!important;width:100%!important;height:230px!important;max-height:none!important;}
 #summaryBalanceChart .summary-line-path {stroke-width:2.5;vector-effect:non-scaling-stroke;}
 #summaryBalanceChart .summary-line-point {stroke:var(--paper);stroke-width:2;}
-.summary-chart-grid {grid-template-columns:1.15fr 1fr 1fr!important;gap:16px!important;}
+body.equilibrio-studio #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important;
+}
 .summary-chart-grid > .summary-panel {padding:20px!important;min-width:0!important;}
 @media(max-width:1280px) {
-  #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+  body.equilibrio-studio #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
 }
 @media(max-width:1000px) {
-  #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {grid-template-columns:minmax(0,1fr)!important;}
+  body.equilibrio-studio #dashboard :is(.summary-chart-grid,.summary-bottom-grid) {grid-template-columns:minmax(0,1fr)!important;}
 }
 .movements-period-control {gap:8px!important;flex-wrap:wrap!important;}
 .movements-period-control label {display:grid;gap:3px;}
@@ -22440,7 +22442,7 @@ body[data-theme="dark"] .welcome-profiles .welcome-space.is-selected,body[data-t
 #modal.balance-variation-dialog #modalContent>.modal-form-footer button{width:auto!important;min-width:110px!important}
 body.equilibrio-studio #dashboard :is(.summary-canvas,.summary-topline,.summary-kpi-grid,.summary-chart-grid,.summary-bottom-grid){width:100%!important;max-width:none!important;margin-left:0!important;margin-right:0!important;padding-left:0!important;padding-right:0!important;box-sizing:border-box!important}
 body.equilibrio-studio #dashboard :is(.summary-kpi-grid,.summary-chart-grid){margin-bottom:16px!important}
-@media(min-width:1101px){body.equilibrio-studio #dashboard .summary-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:16px!important}body.equilibrio-studio #dashboard :is(.summary-chart-grid,.summary-bottom-grid){grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important}}
+@media(min-width:1101px){body.equilibrio-studio #dashboard .summary-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:16px!important}}
 body.equilibrio-studio #dashboard :is(#summaryPrevMonth,#summaryNextMonth){width:32px!important;min-width:32px!important;height:34px!important;min-height:34px!important;padding:0!important;font-size:16px!important;display:inline-grid!important;place-items:center!important}
 body.equilibrio-studio #dashboard :is(.summary-kpi,.summary-panel){box-shadow:none!important}
 #weeklyHub .u-review-navigation.rv-tabs[hidden]{display:none!important}

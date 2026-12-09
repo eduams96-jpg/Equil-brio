@@ -2283,7 +2283,7 @@ body.equilibrio-studio #dashboard :is(.summary-canvas,.summary-topline,.summary-
 /* @order 48323 */
 body.equilibrio-studio #dashboard :is(.summary-kpi-grid,.summary-chart-grid){margin-bottom:16px!important}
 /* @order 48324 */
-@media(min-width:1101px){body.equilibrio-studio #dashboard .summary-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:16px!important}body.equilibrio-studio #dashboard :is(.summary-chart-grid,.summary-bottom-grid){grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important}}
+@media(min-width:1101px){body.equilibrio-studio #dashboard .summary-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:16px!important}}
 /* @order 48325 */
 body.equilibrio-studio #dashboard :is(#summaryPrevMonth,#summaryNextMonth){width:32px!important;min-width:32px!important;height:34px!important;min-height:34px!important;padding:0!important;font-size:16px!important;display:inline-grid!important;place-items:center!important}
 /* @order 48326 */
