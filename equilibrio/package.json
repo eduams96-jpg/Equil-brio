@@ -22,6 +22,9 @@
     "playwright-core": "1.65.1",
     "postcss": "8.5.33"
   },
+  "overrides": {
+    "tar": "8.1.5"
+  },
   "build": {
     "appId": "pt.financaspessoais.desktop",
     "productName": "Equilíbrio",

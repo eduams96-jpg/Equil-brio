@@ -13,7 +13,8 @@ const time=fn=>{const at=performance.now(),result=fn(d,options);return {ms:perfo
 const oldSamples=[],newSamples=[];
 for(let i=0;i<3;i++){
  const old=time(baseline.analyse),now=time(current.analyse);
- const {months,accounts,...common}=now.result;
+ const {months,accounts,startBalanceAt,...common}=now.result;
+ assert.equal(startBalanceAt,'2025-12-31');
  const baselineMonths=months.map(({status,hasData,...row},index)=>{
   assert.equal(status,index<8?'complete':index===8?'partial':'future');
   assert.equal(hasData,index<9);
