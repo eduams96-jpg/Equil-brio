@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -179,15 +180,18 @@ test('Phase 6: mobile-sync autentica antes de refresh(), valida timingSafeEqual 
 
   assert.throws(() => service.revoke('dispositivo-inexistente'), (err) => err.http === 404);
   const url = await listenForTest(t, service.server, service.listen);
+  const bootstrapStatus = (headers = {}) => new Promise((resolve, reject) => {
+    http.get(url + '/api/v1/spaces/casa/bootstrap', { headers }, response => {
+      response.on('error', reject);
+      response.on('end', () => resolve(response.statusCode));
+      response.resume();
+    }).on('error', reject);
+  });
 
-  const unauth = await fetch(url + '/api/v1/spaces/casa/bootstrap');
-  assert.equal(unauth.status, 401);
+  assert.equal(await bootstrapStatus(), 401);
   assert.equal(refreshCount, 0);
 
-  const weirdLen = await fetch(url + '/api/v1/spaces/casa/bootstrap', {
-    headers: { authorization: 'Bearer curto' },
-  });
-  assert.equal(weirdLen.status, 401);
+  assert.equal(await bootstrapStatus({ authorization: 'Bearer curto' }), 401);
 
   const proto = fs.readFileSync(path.join(root, 'mobile-sync/shared/protocol.cjs'), 'utf8');
   const reqBody = proto.slice(proto.indexOf('function requirements('), proto.indexOf('function apply('));
